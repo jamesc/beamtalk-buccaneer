@@ -37,7 +37,6 @@
     cert_dir/0
 ]).
 
--define(NODE, 'bt@http_node@http_node').
 
 %% === Boot ===
 
@@ -148,11 +147,11 @@ stop_server(Name, Timeout) ->
 server() -> persistent_term:get({?MODULE, server, main}).
 
 start(http_buccaneer, false, _Opts) ->
-    Srv = ?NODE:'class_startHttp'(node_class()),
-    {ok, {http, Srv}, ?NODE:'class_httpPort:'(node_class(), Srv)};
+    Srv = node_send(startHttp, []),
+    {ok, {http, Srv}, node_send('httpPort:', [Srv])};
 start(http_buccaneer, true, _Opts) ->
-    Srv = ?NODE:'class_startTls:'(node_class(), #{}),
-    {ok, {buccaneer, Srv}, ?NODE:'class_port:'(node_class(), Srv)};
+    Srv = node_send('startTls:', [#{}]),
+    {ok, {buccaneer, Srv}, node_send('port:', [Srv])};
 start(cowboy, Tls, _Opts) ->
     %% Bare cowboy: a plain Erlang handler (bench_cowboy_handler), cowboy's
     %% defaults otherwise, as beamtalk-http starts it, except HTTP/2's frame
@@ -173,9 +172,9 @@ start(cowboy, Tls, _Opts) ->
     {ok, {cowboy_listener, Ref}, ranch:get_port(Ref)};
 start(buccaneer, Tls, Opts) ->
     Extra = maps:get(buccaneer, Opts, #{}),
-    Srv = ?NODE:'class_startStandalone:'(node_class(),
-        maps:merge(#{port => 0, ip => {127, 0, 0, 1}, tls => Tls}, Extra)),
-    {ok, {buccaneer, Srv}, ?NODE:'class_port:'(node_class(), Srv)};
+    Srv = node_send('startStandalone:',
+        [maps:merge(#{port => 0, ip => {127, 0, 0, 1}, tls => Tls}, Extra)]),
+    {ok, {buccaneer, Srv}, node_send('port:', [Srv])};
 start(bandit, Tls, _Opts) ->
     Dir = cert_dir(),
     Scheme = case Tls of
@@ -192,15 +191,20 @@ start(bandit, Tls, _Opts) ->
     {ok, {_, Port}} = 'Elixir.ThousandIsland':listener_info(Pid),
     {ok, {bandit, Pid}, Port}.
 
-stop({http, Srv}, _Timeout) -> ?NODE:'class_stopHttp:'(node_class(), Srv);
-stop({buccaneer, Srv}, Timeout) -> ?NODE:'class_stop:timeout:'(node_class(), Srv, Timeout);
+stop({http, Srv}, _Timeout) -> node_send('stopHttp:', [Srv]);
+stop({buccaneer, Srv}, Timeout) -> node_send('stop:timeout:', [Srv, Timeout]);
 stop({cowboy_listener, Ref}, _Timeout) -> cowboy:stop_listener(Ref);
 stop({bandit, Pid}, Timeout) -> 'Elixir.ThousandIsland':stop(Pid, Timeout).
 
-%% The receiver for a direct class-method call: the class object tuple
-%% (codegen reads element 2 of `self` on every self-send).
-node_class() ->
-    {beamtalk_object, 'HttpNode class', ?NODE, beamtalk_class_registry:whereis_class('HttpNode')}.
+%% A class-side send to HttpNode through beamtalk_native_api, Beamtalk's
+%% supported Erlang API (docs/beamtalk-native-erlang.md, "Calling Beamtalk
+%% from native code"). Calling the compiled module's class_* functions with
+%% a hand-built class object relies on runtime internals: BT-5939 changed
+%% the class object's shape and broke every Buccaneer row. Only server
+%% start and stop go through here, never the request path.
+node_send(Selector, Args) ->
+    {ok, Class} = beamtalk_native_api:class_named('HttpNode'),
+    beamtalk_native_api:send(Class, Selector, Args).
 
 %% === Lifecycle (Buccaneer standalone: Catalina's ServerSupervisor) ===
 

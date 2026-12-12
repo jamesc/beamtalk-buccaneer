@@ -198,9 +198,11 @@ stop({cowboy_listener, Ref}, _Timeout) -> cowboy:stop_listener(Ref);
 stop({bandit, Pid}, Timeout) -> 'Elixir.ThousandIsland':stop(Pid, Timeout).
 
 %% The receiver for a direct class-method call: the class object tuple
-%% (codegen reads element 2 of `self` on every self-send).
+%% (codegen reads element 2 of `self` on every self-send). ADR 0158 D2
+%% (BT-5939) made it `{'$beamtalk_class', Name, Pid}`, built by
+%% beamtalk_class_object:new/2.
 node_class() ->
-    {beamtalk_object, 'HttpNode class', ?NODE, beamtalk_class_registry:whereis_class('HttpNode')}.
+    beamtalk_class_object:new('HttpNode', beamtalk_class_registry:whereis_class('HttpNode')).
 
 %% === Lifecycle (Buccaneer standalone: Catalina's ServerSupervisor) ===
 

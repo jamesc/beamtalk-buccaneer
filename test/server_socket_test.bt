@@ -2,30 +2,49 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// BT-4993: `ServerSocket bufferOf:` must find the server end of one
-/// connection even when another server socket in the VM has the same peer
-/// address (two clients on one local port, connected to different servers).
-/// Before the fix it matched on the peer address alone and read whichever
-/// socket `erlang:ports/0` listed first, so `ReadBufferTest` saw 9216 (the
-/// other server's default) instead of 512.
+/// connection even when another socket in the VM has the same peer
+/// address as that server end. Before the fix it matched on the peer
+/// address alone and read whichever socket `erlang:ports/0` listed first,
+/// so `ReadBufferTest` saw 9216 (the decoy's default) instead of 512.
+///
+/// BT-6151: the decoy is a connected UDP socket, not a second TCP server
+/// end. A second TCP connection from the same local port needs two sockets
+/// bound to one port, which Windows refuses (`eaddrinuse`). UDP and TCP
+/// have separate port spaces, so a UDP socket connected to the client's
+/// address has that address as its peer on every platform, with no shared
+/// bind, and its `buffer` (9216) differs from the server's (512).
 TestCase subclass: ServerSocketTest
 
-  /// A plain gen_tcp listener with the OTP default `buffer`.
-  decoyListener =>
-    ((Erlang gen_tcp) listen: 0 with: #(#binary, {#active, false}, {#reuseaddr, true}, {#buffer, 9216})) unwrap
+  /// A port nothing is listening on: bind port 0, read it, close.
+  freePort =>
+    probe := ((Erlang gen_tcp) listen: 0 with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}})) unwrap
+    port := ((Erlang inet) port: probe) unwrap
+    (Erlang gen_tcp) close: probe
+    port
 
-  /// A client that may share its local port: `reuseaddr`, optionally bound.
-  sharedClient: port from: localPort =>
+  /// A UDP socket whose peer is 127.0.0.1:`peerPort`, with a distinct
+  /// `buffer`, so `inet:peername/1` on it equals the client's address.
+  decoyPeeredAt: peerPort =>
+    sock := ((Erlang gen_udp) open: 0 with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}}, {#buffer, 9216})) unwrap
+    ((Erlang gen_udp)
+      connect: sock
+      with: {127, 0, 0, 1}
+      with: peerPort) unwrap
+    sock
+
+  /// A TCP client to `port`, from local port `localPort` (0: any).
+  clientTo: port from: localPort =>
     ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#active, false}, {#reuseaddr, true}, {#ip, {127, 0, 0, 1}}, {#port, localPort})) unwrap
+      with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}}, {#port, localPort})) unwrap
 
   portOf: srv => (srv listenerInfo unwrap) at: 2
 
-  /// Both server ends have our client's address as their peer; the one
-  /// that is on our connection has the 512 the Buccaneer listener set.
-  /// `decoyFirst` picks which server end is created first, so the answer
-  /// does not depend on the order `erlang:ports/0` lists them in.
+  /// The decoy has our client's address as its peer, as does the server
+  /// end of our connection; only the latter has the 512 the Buccaneer
+  /// listener set. `decoyFirst` picks which is created first, so the
+  /// answer does not depend on the order `erlang:ports/0` lists them in.
   scenario: decoyFirst =>
     srv := (Buccaneer
       start: #{#port => 0}
@@ -35,31 +54,24 @@ TestCase subclass: ServerSocketTest
           headers: #()
           body: "ok"
       ]) unwrap
-    decoy := self decoyListener
-    decoyPort := ((Erlang inet) port: decoy) unwrap
-    decoyClient := nil
+    decoy := nil
     client := nil
-    decoyServerEnd := nil
     decoyFirst
       ifTrue: [
-        decoyClient := self sharedClient: decoyPort from: 0
-        decoyServerEnd := ((Erlang gen_tcp) accept: decoy with: 2000) unwrap
-        shared := (((Erlang inet) sockname: decoyClient) unwrap) at: 2
-        client := self sharedClient: (self portOf: srv) from: shared
+        clientPort := self freePort
+        decoy := self decoyPeeredAt: clientPort
+        client := self clientTo: (self portOf: srv) from: clientPort
       ]
       ifFalse: [
-        client := self sharedClient: (self portOf: srv) from: 0
-        shared := (((Erlang inet) sockname: client) unwrap) at: 2
-        decoyClient := self sharedClient: decoyPort from: shared
-        decoyServerEnd := ((Erlang gen_tcp) accept: decoy with: 2000) unwrap
+        client := self clientTo: (self portOf: srv) from: 0
+        clientPort := (((Erlang inet) sockname: client) unwrap) at: 2
+        decoy := self decoyPeeredAt: clientPort
       ]
     (Erlang gen_tcp) send: client with: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
     Loopback responseOn: client body: 2
     self assert: (ServerSocket bufferOf: client) equals: 512
     (Erlang gen_tcp) close: client
-    (Erlang gen_tcp) close: decoyClient
-    (Erlang gen_tcp) close: decoyServerEnd
-    (Erlang gen_tcp) close: decoy
+    (Erlang gen_udp) close: decoy
     self assert: (srv stop: 5000) isOk
 
   testIgnoresADecoyCreatedFirst => self scenario: true

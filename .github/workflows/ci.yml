@@ -106,6 +106,36 @@ jobs:
         run: just stress-smoke
         continue-on-error: true
 
+  # BT-6151: the build and tests on Windows (beamtalk-uat's J9 canary runs
+  # them there). Same Erlang and Beamtalk install as `ci`; the recipes it
+  # runs are `just build` and `just test`, called directly so they do not
+  # depend on just's shell on Windows. The Linux-only extras (spikes,
+  # bench, docker suites) stay in `ci`.
+  ci-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Erlang/OTP
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: "28.5"
+
+      - name: Install Beamtalk
+        run: |
+          curl -fsSL https://beamtalk.dev/install.sh | sh -s -- --edge --prefix "$HOME/.beamtalk"
+          echo "$HOME/.beamtalk/bin" >> "$GITHUB_PATH"
+          "$HOME/.beamtalk/bin/beamtalk" --version
+
+      - name: Build
+        run: beamtalk build
+
+      - name: Test
+        run: beamtalk test --warnings-as-errors
+
   # BT-4843: fail a pull request that is more than 25% slower than main.
   # Builds main and the PR head in this one job and measures both on this
   # runner, interleaved, so runner variance cancels (bench/README.md,

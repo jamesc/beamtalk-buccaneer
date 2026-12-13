@@ -14,6 +14,11 @@
 /// docker container is capped at `memoryLimit` so a runaway fails fast.
 TestCase subclass: AutobahnTest
 
+  /// BT-6080: every test runs under a 30 s default; this one runs the
+  /// whole wstest suite (about 15 minutes). Its budget is `batchTimeout`
+  /// (1500 s, 25 minutes) plus a 60 s cleanup margin, in ms.
+  class testTimeouts -> Dictionary => #{#testFuzzingClient => 1560000}
+
   testFuzzingClient =>
     (self enabled) ifFalse: [^self]
     backend := self backend

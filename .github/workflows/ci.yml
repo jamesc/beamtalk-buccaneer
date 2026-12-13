@@ -107,7 +107,8 @@ jobs:
         continue-on-error: true
 
   # BT-6151: the build and tests on Windows (beamtalk-uat's J9 canary runs
-  # them there). Same Erlang and Beamtalk install as `ci`; the recipes it
+  # them there). Same Erlang install as `ci`, and the nightly Beamtalk
+  # channel because edge is not built for Windows; the recipes it
   # runs are `just build` and `just test`, called directly so they do not
   # depend on just's shell on Windows. The Linux-only extras (spikes,
   # bench, docker suites) stay in `ci`.
@@ -125,8 +126,10 @@ jobs:
           otp-version: "28.5"
 
       - name: Install Beamtalk
+        # The edge channel is not built for windows-x86_64 (the installer
+        # says so); nightly is the closest channel that is.
         run: |
-          curl -fsSL https://beamtalk.dev/install.sh | sh -s -- --edge --prefix "$HOME/.beamtalk"
+          curl -fsSL https://beamtalk.dev/install.sh | sh -s -- --nightly --prefix "$HOME/.beamtalk"
           echo "$HOME/.beamtalk/bin" >> "$GITHUB_PATH"
           "$HOME/.beamtalk/bin/beamtalk" --version
 

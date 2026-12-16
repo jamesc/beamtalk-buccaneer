@@ -233,7 +233,7 @@ typed Value subclass: BuccaneerConfig
       ifTrue: [self withMinimumBuffer: folded]
       ifFalse: [folded]
     display := options at: #displayHandler ifAbsent: [handler]
-    startup := options at: #startupLog ifAbsent: [#info]
+    startup :: LogLevel | False := options at: #startupLog ifAbsent: [#info]
     BuccaneerConfig
       handler: handler
       scheme: scheme

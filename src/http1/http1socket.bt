@@ -58,18 +58,18 @@ sealed typed Value subclass: HTTP1Socket
         bodyEncoding isNil
           ifTrue: [socket3 withReadState: #read]
           ifFalse: [
-            socket3 version =:= #http10
-              ifTrue: [
-                HTTPError signal: "Transfer-encoding is not valid for HTTP/1.0 requests (RFC9112§6.1)"
-              ]
+            socket3 version =:= #http10 ifTrue: [
+              HTTPError
+                signal: "Transfer-encoding is not valid for HTTP/1.0 requests (RFC9112§6.1)"
+            ]
             (socket3 withReadState: #headersRead) withBodyEncoding: bodyEncoding
           ]
       ]
       ifFalse: [
-        bodyEncoding isNil
-          ifFalse: [
-            HTTPError signal: "Request cannot contain both 'content-length' and 'transfer-encoding' (RFC9112§6.3.3)"
-          ]
+        bodyEncoding isNil ifFalse: [
+          HTTPError
+            signal: "Request cannot contain both 'content-length' and 'transfer-encoding' (RFC9112§6.3.3)"
+        ]
         (socket3 withReadState: #headersRead) withUnreadContentLength: contentLength
       ]
     {method, target, headers, ready}
@@ -89,9 +89,7 @@ sealed typed Value subclass: HTTP1Socket
             encoding =:= "chunked"
               ifTrue: [self readChunkedData: options]
               ifFalse: [
-                encoding isNil ifFalse: [
-                  HTTPError signal: "Unsupported transfer-encoding"
-                ]
+                encoding isNil ifFalse: [HTTPError signal: "Unsupported transfer-encoding"]
                 {#ok, (Binary fromBytes: #()), self}
               ]
           ]
@@ -99,34 +97,29 @@ sealed typed Value subclass: HTTP1Socket
       ]
       ifFalse: [{#ok, (Binary fromBytes: #()), self}]
 
-  readContentLengthData: unread :: Integer options: options :: Dictionary(Symbol, Object) -> Tuple(Symbol, Binary, HTTP1Socket) =>
-    maxLength := self
-      dataOpt: #length
-      default: 8000000
-      options: options
+  readContentLengthData: unread :: Integer
+    options: options :: Dictionary(Symbol, Object) -> Tuple(Symbol, Binary, HTTP1Socket) =>
+    maxLength := self dataOpt: #length default: 8000000 options: options
     bytesToReturn := unread < maxLength ifTrue: [unread] ifFalse: [maxLength]
     read := self
       readExactly: bytesToReturn
       from: self buffer
-      readSize: (self
-        dataOpt: #readLength
-        default: 1000000
-        options: options)
-      timeout: (self
-        dataOpt: #readTimeout
-        default: 15000
-        options: options)
+      readSize: (self dataOpt: #readLength default: 1000000 options: options)
+      timeout: (self dataOpt: #readTimeout default: 15000 options: options)
     body := read at: 1
     rest := read at: 2
     remaining := unread - body size
     socket := (self withBuffer: rest) withUnreadContentLength: remaining
-    remaining =:= 0 ifTrue: [
-      {#ok, body, socket withReadState: #read}
-    ] ifFalse: [{#more, body, socket}]
+    remaining =:= 0
+      ifTrue: [{#ok, body, socket withReadState: #read}]
+      ifFalse: [{#more, body, socket}]
 
   /// {bytes, rest}: exactly toRead bytes, reading more when the buffer
   /// runs short (Bandit's read_exactly!).
-  readExactly: toRead :: Integer from: buffer :: Binary readSize: readSize :: Integer timeout: timeout :: Integer -> Tuple(Binary, Binary) =>
+  readExactly: toRead :: Integer
+    from: buffer :: Binary
+    readSize: readSize :: Integer
+    timeout: timeout :: Integer -> Tuple(Binary, Binary) =>
     still := toRead - buffer size
     still =:= 0
       ifTrue: [{buffer, ""}]
@@ -140,27 +133,19 @@ sealed typed Value subclass: HTTP1Socket
             sock isNil ifTrue: [Error signal: "Incomplete body with no socket"]
             actual := still < readSize ifTrue: [still] ifFalse: [readSize]
             result := sock recv: actual timeout: timeout
-            result isError
-              ifTrue: [
-                reason := result error
-                reason =:= #timeout ifTrue: [self disconnectedOrTimeout: sock]
-                TransportError signal: ("Unrecoverable error: " ++ reason printString) reason: reason
-              ]
+            result isError ifTrue: [
+              reason := result error
+              reason =:= #timeout ifTrue: [self disconnectedOrTimeout: sock]
+              TransportError signal: ("Unrecoverable error: " ++ reason printString) reason: reason
+            ]
             data := result value
             ReadBuffer noteExplicit: data size socket: sock
-            self
-              readExactly: toRead
-              from: (buffer concat: data)
-              readSize: readSize
-              timeout: timeout
+            self readExactly: toRead from: (buffer concat: data) readSize: readSize timeout: timeout
           ]
       ]
 
   readChunkedData: options :: Dictionary(Symbol, Object) -> Tuple(Symbol, Binary, HTTP1Socket) =>
-    maxLength := self
-      dataOpt: #length
-      default: 8000000
-      options: options
+    maxLength := self dataOpt: #length default: 8000000 options: options
     self
       readChunkedData: self buffer
       body: (Binary fromBytes: #())
@@ -170,33 +155,33 @@ sealed typed Value subclass: HTTP1Socket
 
   /// {tag, body, socket}, looping over chunks until the body ends or
   /// maxLength is reached (Bandit's do_read_chunked_data!).
-  readChunkedData: buffer :: Binary body: body :: Binary bodyLength: length :: Integer maxLength: maxLength :: Integer options: options :: Dictionary(Symbol, Object) -> Tuple(Symbol, Binary, HTTP1Socket) =>
+  readChunkedData: buffer :: Binary
+    body: body :: Binary
+    bodyLength: length :: Integer
+    maxLength: maxLength :: Integer
+    options: options :: Dictionary(Symbol, Object) -> Tuple(Symbol, Binary, HTTP1Socket) =>
     maxToRead := maxLength - length
-    chunk := self
-      readChunk: buffer
-      maxToRead: maxToRead
-      options: options
+    chunk := self readChunk: buffer maxToRead: maxToRead options: options
     data := chunk at: 1
     rest := chunk at: 2
-    data isEmpty ifTrue: [
-      ^{#ok, body, (self withBuffer: rest) withReadState: #read}
-    ]
+    data isEmpty ifTrue: [^{#ok, body, (self withBuffer: rest) withReadState: #read}]
     grown := body concat: data
-    data size < maxToRead
-      ifTrue: [
-        ^self
-          readChunkedData: rest
-          body: grown
-          bodyLength: (length + data size)
-          maxLength: maxLength
-          options: options
-      ]
+    data size < maxToRead ifTrue: [
+      ^self
+        readChunkedData: rest
+        body: grown
+        bodyLength: (length + data size)
+        maxLength: maxLength
+        options: options
+    ]
     {#more, grown, self withBuffer: rest}
 
   /// {data, rest}: one chunk; oversized chunks answer a fake chunk header
   /// in front of the rest so the next call resumes mid-chunk (Bandit's
   /// do_read_chunk!).
-  readChunk: buffer :: Binary maxToRead: maxToRead :: Integer options: options :: Dictionary(Symbol, Object) -> Tuple(Binary, Binary) =>
+  readChunk: buffer :: Binary
+    maxToRead: maxToRead :: Integer
+    options: options :: Dictionary(Symbol, Object) -> Tuple(Binary, Binary) =>
     sized := self readChunkSize: buffer options: options
     size := sized at: 1
     rest := sized at: 2
@@ -205,42 +190,28 @@ sealed typed Value subclass: HTTP1Socket
     read := self
       readExactly: toRead
       from: rest
-      readSize: (self
-        dataOpt: #readLength
-        default: 1000000
-        options: options)
-      timeout: (self
-        dataOpt: #readTimeout
-        default: 15000
-        options: options)
+      readSize: (self dataOpt: #readLength default: 1000000 options: options)
+      timeout: (self dataOpt: #readTimeout default: 15000 options: options)
     data := read at: 1
     rest2 := read at: 2
     remaining := size - toRead
-    remaining =:= 0
-      ifTrue: [
-        tailed := self
-          readExactly: 2
-          from: rest2
-          readSize: (self
-            dataOpt: #readLength
-            default: 1000000
-            options: options)
-          timeout: (self
-            dataOpt: #readTimeout
-            default: 15000
-            options: options)
-        newline := tailed at: 1
-        rest3 := tailed at: 2
-        (self isCrlf: newline) ifFalse: [
-          HTTPError signal: "Malformed chunked encoding request body"
-        ]
-        ^{data, rest3}
-      ]
+    remaining =:= 0 ifTrue: [
+      tailed := self
+        readExactly: 2
+        from: rest2
+        readSize: (self dataOpt: #readLength default: 1000000 options: options)
+        timeout: (self dataOpt: #readTimeout default: 15000 options: options)
+      newline := tailed at: 1
+      rest3 := tailed at: 2
+      (self isCrlf: newline) ifFalse: [HTTPError signal: "Malformed chunked encoding request body"]
+      ^{data, rest3}
+    ]
     {data, ((self hexOf: remaining) concat: ("\r\n" concat: rest2))}
 
   /// {size, rest}: the chunk size, reading on until the CRLF appears.
   /// Past 16 buffered bytes the header is rejected (RFC9112§7.1).
-  readChunkSize: buffer :: Binary options: options :: Dictionary(Symbol, Object) -> Tuple(Integer, Binary) =>
+  readChunkSize: buffer :: Binary
+    options: options :: Dictionary(Symbol, Object) -> Tuple(Integer, Binary) =>
     buffer size < 16 ifTrue: [^self chunkSizeIn: buffer options: options]
     found := (Erlang binary) match: (buffer part: 0 size: 16) with: "\r\n"
     found match: [
@@ -248,17 +219,15 @@ sealed typed Value subclass: HTTP1Socket
       _ -> HTTPError signal: "Was not able to parse a chunk size less than 16 octets in length"
     ]
 
-  chunkSizeIn: buffer :: Binary options: options :: Dictionary(Symbol, Object) -> Tuple(Integer, Binary) =>
+  chunkSizeIn: buffer :: Binary
+    options: options :: Dictionary(Symbol, Object) -> Tuple(Integer, Binary) =>
     found := (Erlang binary) match: buffer with: "\r\n"
     found match: [
       {pos, 2} -> self parseChunkSize: buffer lineLength: pos;
       _ -> self
         readChunkSize: (buffer
           concat: (self
-            readAvailableTimeout: (self
-              dataOpt: #readTimeout
-              default: 15000
-              options: options)))
+            readAvailableTimeout: (self dataOpt: #readTimeout default: 15000 options: options)))
         options: options
     ]
 
@@ -274,16 +243,15 @@ sealed typed Value subclass: HTTP1Socket
     size := 0
     digits := 0
     i := 0
-    [i < line size]
-      whileTrue: [
-        byte := line byteAt: i
-        byte =:= 59 ifTrue: [^self chunkSizeChecked: size digits: digits]
-        digit := self hexValue: byte
-        digit isNil ifTrue: [HTTPError signal: "Unable to parse chunk size"]
-        size := size * 16 + digit
-        digits := digits + 1
-        i := i + 1
-      ]
+    [i < line size] whileTrue: [
+      byte := line byteAt: i
+      byte =:= 59 ifTrue: [^self chunkSizeChecked: size digits: digits]
+      digit := self hexValue: byte
+      digit isNil ifTrue: [HTTPError signal: "Unable to parse chunk size"]
+      size := size * 16 + digit
+      digits := digits + 1
+      i := i + 1
+    ]
     self chunkSizeChecked: size digits: digits
 
   chunkSizeChecked: size :: Integer digits: digits :: Integer -> Integer =>
@@ -316,13 +284,13 @@ sealed typed Value subclass: HTTP1Socket
     read := fake doReadHeaders: #() count: 0
     trailers := read at: 1
     trailerSocket := read at: 2
-    trailers isEmpty ifFalse: [
-      Logger warn: "Encountered trailers in chunked request; ignoring"
-    ]
+    trailers isEmpty ifFalse: [Logger warn: "Encountered trailers in chunked request; ignoring"]
     {"", trailerSocket buffer}
 
   /// A readData: option with Bandit's default. Non-integers raise.
-  dataOpt: key :: Symbol default: default :: Integer options: options :: Dictionary(Symbol, Object) -> Integer =>
+  dataOpt: key :: Symbol
+    default: default :: Integer
+    options: options :: Dictionary(Symbol, Object) -> Integer =>
     // An absent option is the (Integer) default, which passes the check.
     raw := options at: key ifAbsent: [default]
     (raw isKindOf: Integer) ifFalse: [
@@ -338,19 +306,20 @@ sealed typed Value subclass: HTTP1Socket
   /// into one send; the other dispositions send at once. #chunkEncoded
   /// adds transfer-encoding: chunked unless the caller set
   /// content-length, in which case data streams through unframed.
-  sendHeaders: status :: Integer headers: headers :: HttpHeaders disposition: disposition :: BodyDisposition -> HTTP1Socket =>
-    self writeState =:= #unsent ifFalse: [
-      Error signal: "Response headers already sent"
-    ]
+  sendHeaders: status :: Integer
+    headers: headers :: HttpHeaders
+    disposition: disposition :: BodyDisposition -> HTTP1Socket =>
+    self writeState =:= #unsent ifFalse: [Error signal: "Response headers already sent"]
     respLine := "{self versionString} {status} {Status reasonPhrase: status}\r\n"
     {unframed, socket} := self handleKeepalive: status headers: headers
     // RFC9112§6.1: no Transfer-Encoding on HTTP/1.0 responses at all.
-    finalHeaders := socket version =:= #http10 ifTrue: [
-      unframed reject: [:h | (h at: 1) =:= "transfer-encoding"]
-    ] ifFalse: [unframed]
+    finalHeaders := socket version =:= #http10
+      ifTrue: [unframed reject: [:h | (h at: 1) =:= "transfer-encoding"]]
+      ifFalse: [unframed]
     hasContentLength := (Headers getHeader: finalHeaders name: "content-length") notNil
     disposition matchExhaustive: [
-      #raw -> (socket withWriteState: #writing) withSendBuffer: #(respLine, self encodeHeaders: finalHeaders);
+      #raw -> (socket withWriteState: #writing)
+        withSendBuffer: #(respLine, self encodeHeaders: finalHeaders);
       #chunkEncoded -> hasContentLength
         ifTrue: [
           socket send: #(respLine, self encodeHeaders: finalHeaders)
@@ -364,12 +333,17 @@ sealed typed Value subclass: HTTP1Socket
               (socket withWriteState: #chunkStreaming) withKeepalive: false
             ]
             ifFalse: [
-              socket send: #(respLine, self encodeHeaders: (finalHeaders addFirst: {"transfer-encoding", "chunked"}))
+              socket
+                send: #(
+                  respLine,
+                  self encodeHeaders: (finalHeaders addFirst: {"transfer-encoding", "chunked"})
+                )
               socket withWriteState: #chunking
             ]
         ];
       #noBody -> (socket send: #(respLine, self encodeHeaders: finalHeaders)) withWriteState: #sent;
-      #inform -> (socket send: #(respLine, self encodeHeaders: finalHeaders)) withWriteState: #unsent
+      #inform -> (socket send: #(respLine, self encodeHeaders: finalHeaders))
+        withWriteState: #unsent
     ]
 
   /// The status-line version token.
@@ -384,7 +358,8 @@ sealed typed Value subclass: HTTP1Socket
   /// RFC9112§9.3. 1xx answers leave both alone. A close asked for by
   /// either side, or forced by closeAfterResponse, is announced in the
   /// response (RFC9112§9.6); HTTP/1.0 keeps alive only on request.
-  handleKeepalive: status :: Integer headers: headers :: HttpHeaders -> Tuple(HttpHeaders, HTTP1Socket) =>
+  handleKeepalive: status :: Integer
+    headers: headers :: HttpHeaders -> Tuple(HttpHeaders, HTTP1Socket) =>
     (status >= 100 and: [status < 200])
       ifTrue: [{headers, self}]
       ifFalse: [
@@ -393,25 +368,23 @@ sealed typed Value subclass: HTTP1Socket
           ifTrue: [{self closeHeaders: headers, self withKeepalive: false}]
           ifFalse: [
             respClose := Headers tokenListMember: respConn token: "close"
-            (respClose or: [
-              Headers tokenListMember: self requestConnectionHeader token: "close"
-            ])
+            (respClose or: [Headers tokenListMember: self requestConnectionHeader token: "close"])
               ifTrue: [
-                respClose ifTrue: [
-                  {headers, self withKeepalive: false}
-                ] ifFalse: [
-                  {self closeHeaders: headers, self withKeepalive: false}
-                ]
+                respClose
+                  ifTrue: [{headers, self withKeepalive: false}]
+                  ifFalse: [{self closeHeaders: headers, self withKeepalive: false}]
               ]
               ifFalse: [
                 self version =:= #http11
                   ifTrue: [{headers, self withKeepalive: true}]
                   ifFalse: [
-                    (Headers tokenListMember: self requestConnectionHeader token: "keep-alive") ifTrue: [
-                      {headers addFirst: {"connection", "keep-alive"}, self withKeepalive: true}
-                    ] ifFalse: [
-                      {headers addFirst: {"connection", "close"}, self withKeepalive: false}
-                    ]
+                    (Headers tokenListMember: self requestConnectionHeader token: "keep-alive")
+                      ifTrue: [
+                        {headers addFirst: {"connection", "keep-alive"}, self withKeepalive: true}
+                      ]
+                      ifFalse: [
+                        {headers addFirst: {"connection", "close"}, self withKeepalive: false}
+                      ]
                   ]
               ]
           ]
@@ -419,9 +392,7 @@ sealed typed Value subclass: HTTP1Socket
 
   /// headers with any connection header replaced by connection: close.
   closeHeaders: headers :: HttpHeaders -> HttpHeaders =>
-    (headers reject: [:h |
-      (h at: 1) =:= "connection"
-    ]) addFirst: {"connection", "close"}
+    (headers reject: [:h | (h at: 1) =:= "connection"]) addFirst: {"connection", "close"}
 
   /// iodata for the header block, ending in the blank line.
   encodeHeaders: headers :: HttpHeaders -> List(Object) =>
@@ -432,15 +403,14 @@ sealed typed Value subclass: HTTP1Socket
   /// #chunkStreaming (caller-set content-length) sends it as is.
   sendData: data :: Object end: endRequest :: Boolean -> HTTP1Socket =>
     self writeState match: [
-      #writing -> ((self send: #(self sendBuffer, data)) withWriteState: (endRequest ifTrue: [
-        #sent
-      ] ifFalse: [#writing])) withSendBuffer: #();
-      #chunking -> (self send: #(self hexOf: (Erlang erlang iolist_size: data), "\r\n", data, "\r\n")) withWriteState: (endRequest ifTrue: [
-        #sent
-      ] ifFalse: [#chunking]);
-      #chunkStreaming -> (self send: data) withWriteState: (endRequest ifTrue: [
-        #sent
-      ] ifFalse: [#chunkStreaming]);
+      #writing -> ((self send: #(self sendBuffer, data))
+        withWriteState: (endRequest ifTrue: [#sent] ifFalse: [#writing]))
+        withSendBuffer: #();
+      #chunking -> (self
+        send: #(self hexOf: (Erlang erlang iolist_size: data), "\r\n", data, "\r\n"))
+        withWriteState: (endRequest ifTrue: [#sent] ifFalse: [#chunking]);
+      #chunkStreaming -> (self send: data)
+        withWriteState: (endRequest ifTrue: [#sent] ifFalse: [#chunkStreaming]);
       _ -> Error signal: "Cannot send data in write state " ++ self writeState printString
     ]
 
@@ -454,31 +424,29 @@ sealed typed Value subclass: HTTP1Socket
     sock isNil ifTrue: [Error signal: "Send with no socket"]
     result := sock send: payload
     Erlang erlang put: HTTP1Socket sentKey with: true
-    result isError
-      ifTrue: [
-        TransportError signal: ("Unrecoverable error: " ++ result error printString) reason: result error
-      ]
+    result isError ifTrue: [
+      TransportError
+        signal: ("Unrecoverable error: " ++ result error printString)
+        reason: result error
+    ]
     self
 
   /// A file response (Bandit's sendfile): flush the buffered head, then
   /// the kernel (or a pread loop over TLS) sends the bytes.
   sendfile: path :: String offset: offset :: Integer length: length :: Integer -> HTTP1Socket =>
-    self writeState =:= #writing
-      ifFalse: [
-        Error signal: "Cannot send file in write state " ++ self writeState printString
-      ]
+    self writeState =:= #writing ifFalse: [
+      Error signal: "Cannot send file in write state " ++ self writeState printString
+    ]
     self send: self sendBuffer
     cleared := self withSendBuffer: #()
     sock := cleared socket
     sock isNil ifTrue: [Error signal: "Send with no socket"]
-    result := sock
-      sendfile: path
-      offset: offset
-      length: length
-    result isError
-      ifTrue: [
-        TransportError signal: ("Unrecoverable error: " ++ result error printString) reason: result error
-      ]
+    result := sock sendfile: path offset: offset length: length
+    result isError ifTrue: [
+      TransportError
+        signal: ("Unrecoverable error: " ++ result error printString)
+        reason: result error
+    ]
     cleared withWriteState: #sent
 
   /// Whether the request body is fully read, or the request had none.
@@ -518,17 +486,10 @@ sealed typed Value subclass: HTTP1Socket
   sendOnError: error :: Exception -> HTTP1Socket =>
     (error isKindOf: TransportError) ifTrue: [^self]
     self writeState =:= #unsent ifFalse: [^self withWriteState: #sent]
-    (ProcessDictionary at: HTTP1Socket sentKey) =:= true ifTrue: [
-      ^self withWriteState: #sent
-    ]
+    (ProcessDictionary at: HTTP1Socket sentKey) =:= true ifTrue: [^self withWriteState: #sent]
     [
-      status := (error isKindOf: HTTPError) ifTrue: [
-        HTTPError statusFor: error
-      ] ifFalse: [500]
-      self
-        sendHeaders: status
-        headers: #({"connection", "close"})
-        disposition: #noBody
+      status := (error isKindOf: HTTPError) ifTrue: [HTTPError statusFor: error] ifFalse: [500]
+      self sendHeaders: status headers: #({"connection", "close"}) disposition: #noBody
     ] on: Error do: [:e | self]
 
   doReadRequestLine -> Tuple(String, Tuple, HTTP1Socket) =>
@@ -537,27 +498,26 @@ sealed typed Value subclass: HTTP1Socket
       decode_packet: #http_bin
       with: self buffer
       with: #({#packet_size, packetSize})
-    decoded isError
-      ifTrue: [
-        failure :: Result := decoded
-        reason := failure error reason
-        reason =:= #invalid ifTrue: [
-          HTTPError signal: "Request URI is too long" reason: 414
-        ]
-        HTTPError signal: ("Request line unknown error: " ++ reason printString)
-      ]
+    decoded isError ifTrue: [
+      failure :: Result := decoded
+      reason := failure error reason
+      reason =:= #invalid ifTrue: [HTTPError signal: "Request URI is too long" reason: 414]
+      HTTPError signal: ("Request line unknown error: " ++ reason printString)
+    ]
     decoded match: [
       {#more, _} -> (self withBuffer: (self buffer concat: self readAvailable)) doReadRequestLine;
-      {#ok, {#http_request, m, t, ver}, rest} -> self
-        requestHead: m
-        target: t
-        version: ver
-        rest: rest;
-      {#ok, {#http_error, reason}, rest} -> (Headers stringOrOpaque: reason) =:= "\r\n" ifTrue: [
-        (self withBuffer: rest) doReadRequestLine
-      ] ifFalse: [
-        HTTPError signal: ("Request line HTTP error: " ++ reason printString)
-      ];
+      {
+        #ok,
+        {#http_request, m, t, ver},
+        rest
+      } -> self requestHead: m target: t version: ver rest: rest;
+      {
+        #ok,
+        {#http_error, reason},
+        rest
+      } -> (Headers stringOrOpaque: reason) =:= "\r\n"
+        ifTrue: [(self withBuffer: rest) doReadRequestLine]
+        ifFalse: [HTTPError signal: ("Request line HTTP error: " ++ reason printString)];
       _ -> HTTPError signal: "Request line unknown error"
     ]
 
@@ -565,7 +525,10 @@ sealed typed Value subclass: HTTP1Socket
   /// The token goes through stringOrOpaque: first (BT-4172): Symbols pass
   /// through, valid UTF-8 answers a String, and anything else still falls
   /// into the rejecting arm, as before the BT-4170 flip.
-  requestHead: m :: Object target: t :: Object version: ver :: Object rest: rest :: Binary -> Tuple(String, Tuple, HTTP1Socket) =>
+  requestHead: m :: Object
+    target: t :: Object
+    version: ver :: Object
+    rest: rest :: Binary -> Tuple(String, Tuple, HTTP1Socket) =>
     method := (Headers stringOrOpaque: m) match: [
       s :: Symbol -> s asString;
       b :: String -> b;
@@ -589,20 +552,35 @@ sealed typed Value subclass: HTTP1Socket
   resolveRequestTarget: target :: Object method: method :: String -> Tuple =>
     target match: [
       {#abs_path, path} -> {nil, nil, nil, Headers stringOrOpaque: path};
-      {#absoluteURI, scheme, host, #undefined, path} -> {self stringOf: scheme, Headers stringOrOpaque: host, nil, Headers stringOrOpaque: path};
-      {#absoluteURI, scheme, host, port, path} -> {self stringOf: scheme, Headers stringOrOpaque: host, port, Headers stringOrOpaque: path};
-      star :: Symbol -> (star asString =:= "*" and: [
-        method =:= "OPTIONS"
-      ]) ifTrue: [
-        {nil, nil, nil, star}
-      ] ifFalse: [
-        HTTPError signal: "Unsupported request target (RFC9112§3.2)"
-      ];
-      {#scheme, scheme, port} -> method =:= "CONNECT" ifTrue: [
-        {nil, Headers stringOrOpaque: scheme, Headers stringOrOpaque: port, nil}
-      ] ifFalse: [
-        HTTPError signal: "Unsupported request target (RFC9112§3.2)"
-      ];
+      {
+        #absoluteURI,
+        scheme,
+        host,
+        #undefined,
+        path
+      } -> {self stringOf: scheme, Headers stringOrOpaque: host, nil, Headers stringOrOpaque: path};
+      {
+        #absoluteURI,
+        scheme,
+        host,
+        port,
+        path
+      } -> {
+        self stringOf: scheme,
+        Headers stringOrOpaque: host,
+        port,
+        Headers stringOrOpaque: path
+      };
+      star :: Symbol -> (star asString =:= "*" and: [method =:= "OPTIONS"])
+        ifTrue: [{nil, nil, nil, star}]
+        ifFalse: [HTTPError signal: "Unsupported request target (RFC9112§3.2)"];
+      {
+        #scheme,
+        scheme,
+        port
+      } -> method =:= "CONNECT"
+        ifTrue: [{nil, Headers stringOrOpaque: scheme, Headers stringOrOpaque: port, nil}]
+        ifFalse: [HTTPError signal: "Unsupported request target (RFC9112§3.2)"];
       _ -> HTTPError signal: "Unsupported request target (RFC9112§3.2)"
     ]
 
@@ -615,38 +593,42 @@ sealed typed Value subclass: HTTP1Socket
       _ -> HTTPError signal: "Request line HTTP error: bad token"
     ]
 
-  doReadHeaders: headers :: HttpHeaders count: count :: Integer -> Tuple(HttpHeaders, HTTP1Socket) =>
+  doReadHeaders: headers :: HttpHeaders
+    count: count :: Integer -> Tuple(HttpHeaders, HTTP1Socket) =>
     resolved := self resolvedOptions
     packetSize := resolved headerLengthLimit
     maxCount := resolved headerCountLimit
-    self
-      doReadHeaders: headers
-      count: count
-      packetSize: packetSize
-      maxCount: maxCount
+    self doReadHeaders: headers count: count packetSize: packetSize maxCount: maxCount
 
   /// The header loop with its limits looked up once per head.
-  doReadHeaders: headers :: HttpHeaders count: count :: Integer packetSize: packetSize :: Integer maxCount: maxCount :: Integer -> Tuple(HttpHeaders, HTTP1Socket) =>
+  doReadHeaders: headers :: HttpHeaders
+    count: count :: Integer
+    packetSize: packetSize :: Integer
+    maxCount: maxCount :: Integer -> Tuple(HttpHeaders, HTTP1Socket) =>
     decoded := Erlang erlang
       decode_packet: #httph_bin
       with: self buffer
       with: #({#packet_size, packetSize})
-    decoded isError
-      ifTrue: [
-        failure :: Result := decoded
-        reason := failure error reason
-        reason =:= #invalid ifTrue: [
-          HTTPError signal: "Header too long" reason: 431
-        ]
-        HTTPError signal: ("Header read unknown error: " ++ reason printString)
-      ]
+    decoded isError ifTrue: [
+      failure :: Result := decoded
+      reason := failure error reason
+      reason =:= #invalid ifTrue: [HTTPError signal: "Header too long" reason: 431]
+      HTTPError signal: ("Header read unknown error: " ++ reason printString)
+    ]
     decoded match: [
-      {#more, _} -> (self withBuffer: (self buffer concat: self readAvailable))
+      {
+        #more,
+        _
+      } -> (self withBuffer: (self buffer concat: self readAvailable))
         doReadHeaders: headers
         count: count
         packetSize: packetSize
         maxCount: maxCount;
-      {#ok, {#http_header, _n, field, _r, value}, rest} -> self
+      {
+        #ok,
+        {#http_header, _n, field, _r, value},
+        rest
+      } -> self
         headerRead: field
         value: value
         rest: rest
@@ -654,15 +636,29 @@ sealed typed Value subclass: HTTP1Socket
         count: count
         packetSize: packetSize
         maxCount: maxCount;
-      {#ok, #http_eoh, rest} -> {headers reversed, (self withBuffer: rest) withReadState: #headersRead};
-      {#ok, {#http_error, reason}, _rest} -> HTTPError signal: ("Header read HTTP error: " ++ reason printString);
+      {
+        #ok,
+        #http_eoh,
+        rest
+      } -> {headers reversed, (self withBuffer: rest) withReadState: #headersRead};
+      {
+        #ok,
+        {#http_error, reason},
+        _rest
+      } -> HTTPError signal: ("Header read HTTP error: " ++ reason printString);
       _ -> HTTPError signal: "Header read unknown error"
     ]
 
   /// The name and value convert once, here (BT-4172): valid UTF-8
   /// reaches every Headers guard as a String, non-UTF-8 values stay
   /// opaque, and a garbage name still falls into the rejecting arm.
-  headerRead: field :: Object value: value :: Object rest: rest :: Binary headers: headers :: HttpHeaders count: count :: Integer packetSize: packetSize :: Integer maxCount: maxCount :: Integer -> Tuple(HttpHeaders, HTTP1Socket) =>
+  headerRead: field :: Object
+    value: value :: Object
+    rest: rest :: Binary
+    headers: headers :: HttpHeaders
+    count: count :: Integer
+    packetSize: packetSize :: Integer
+    maxCount: maxCount :: Integer -> Tuple(HttpHeaders, HTTP1Socket) =>
     text := (Headers stringOrOpaque: value) match: [
       b :: Binary -> b;
       _ -> HTTPError signal: "Field value contains invalid characters (RFC9110§5.5)"
@@ -685,19 +681,17 @@ sealed typed Value subclass: HTTP1Socket
 
   contentLengthOf: headers :: HttpHeaders -> Integer | Nil =>
     result := Headers getContentLength: headers
-    result isError
-      ifTrue: [
-        HTTPError signal: ("Content length unknown error: " ++ result error printString)
-      ]
+    result isError ifTrue: [
+      HTTPError signal: ("Content length unknown error: " ++ result error printString)
+    ]
     length := result value
     length
 
   transferEncodingOf: headers :: HttpHeaders -> Binary | Nil =>
     result := Headers getTransferEncoding: headers
-    result isError
-      ifTrue: [
-        HTTPError signal: ("Transfer encoding unknown error: " ++ result error printString)
-      ]
+    result isError ifTrue: [
+      HTTPError signal: ("Transfer encoding unknown error: " ++ result error printString)
+    ]
     self loweredOrOpaque: result value
 
   /// Lowercase a header value for comparison, passing nil and non-UTF8
@@ -715,9 +709,9 @@ sealed typed Value subclass: HTTP1Socket
   /// decode_packet limits, where a bad type would fail obscurely.
   resolvedOptions -> HTTP1Options =>
     resolved := self.http1Options
-    resolved isNil ifTrue: [
-      HTTP1Options from: (self opts at: #http1 ifAbsent: [nil])
-    ] ifFalse: [resolved]
+    resolved isNil
+      ifTrue: [HTTP1Options from: (self opts at: #http1 ifAbsent: [nil])]
+      ifFalse: [resolved]
 
   /// The next available bytes (Bandit's read_available!).
   readAvailable -> Binary =>
@@ -733,13 +727,12 @@ sealed typed Value subclass: HTTP1Socket
 
   availableFrom: sock :: Socket timeout: timeout :: RecvTimeout -> Binary =>
     result := sock recv: 0 timeout: timeout
-    result isOk
-      ifTrue: [
-        chunk := result value
-        chunk isEmpty ifTrue: [^self disconnectedOrTimeout: sock]
-        ReadBuffer note: chunk size socket: sock
-        ^chunk
-      ]
+    result isOk ifTrue: [
+      chunk := result value
+      chunk isEmpty ifTrue: [^self disconnectedOrTimeout: sock]
+      ReadBuffer note: chunk size socket: sock
+      ^chunk
+    ]
     reason := result error
     reason =:= #timeout ifTrue: [^self disconnectedOrTimeout: sock]
     TransportError signal: ("Unrecoverable error: " ++ reason printString) reason: reason

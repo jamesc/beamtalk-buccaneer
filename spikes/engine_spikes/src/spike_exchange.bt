@@ -19,7 +19,9 @@ sealed typed Value subclass: SpikeExchange
   /// method with no classState: runs in the caller's process (which is
   /// exactly where this state belongs). Likewise Pid current instead of
   /// erlang:self/0.
-  class open: request :: SpikeRequest socket: sock :: Socket | Nil buffer: buffer :: Binary -> SpikeExchange =>
+  class open: request :: SpikeRequest
+    socket: sock :: Socket | Nil
+    buffer: buffer :: Binary -> SpikeExchange =>
     ex := self ref: Erlang erlang make_ref owner: Pid current
     initial := SpikeExchangeState
       request: request
@@ -39,10 +41,10 @@ sealed typed Value subclass: SpikeExchange
   /// process, and an error once the exchange is finished.
   load -> SpikeExchangeState =>
     me := Erlang erlang self
-    me =:= self.owner
-      ifFalse: [
-        SpikeNotOwner signal: "not_owner: an Exchange can only be used from the process that received the request (owner {self.owner printString}, caller {me printString})"
-      ]
+    me =:= self.owner ifFalse: [
+      SpikeNotOwner
+        signal: "not_owner: an Exchange can only be used from the process that received the request (owner {self.owner printString}, caller {me printString})"
+    ]
     (Erlang erlang get: self key) match: [
       st :: SpikeExchangeState -> st;
       _ -> Error signal: "exchange_finished: this request is complete"
@@ -90,7 +92,9 @@ sealed typed Value subclass: SpikeExchange
         more isError ifTrue: [^more]
         body := buf concat: more value
       ]
-    self store: (((st withBuffer: rest) withBodyUnread: 0) withBytesRead: st bytesRead + (Erlang erlang byte_size: body))
+    self
+      store: (((st withBuffer: rest) withBodyUnread: 0)
+        withBytesRead: st bytesRead + (Erlang erlang byte_size: body))
     Result ok: body
 
   // === The response ===
@@ -114,12 +118,7 @@ sealed typed Value subclass: SpikeExchange
       Error signal: "already_sent: a response was already sent for this request"
     ]
     nl := SpikeParser crlf
-    self
-      send: (self
-        head: status
-        headers: hs
-        extra: "transfer-encoding: chunked{nl}")
-      on: st
+    self send: (self head: status headers: hs extra: "transfer-encoding: chunked{nl}") on: st
     self store: ((st withRespState: #chunked) withStatus: status)
     self
 
@@ -128,27 +127,25 @@ sealed typed Value subclass: SpikeExchange
     st := self load
     st respState =:= #chunked ifFalse: [^Result error: #not_chunked]
     nl := SpikeParser crlf
-    (Erlang erlang byte_size: data) =:= 0
-      ifTrue: [
-        self send: "0{nl}{nl}" on: st
-        self store: (st withRespState: #chunkedDone)
-        ^Result ok: nil
-      ]
+    (Erlang erlang byte_size: data) =:= 0 ifTrue: [
+      self send: "0{nl}{nl}" on: st
+      self store: (st withRespState: #chunkedDone)
+      ^Result ok: nil
+    ]
     // `integer_to_binary/2` is rejected by the FFI arity check (BT-4101).
     // asStringUnchecked: hex digits are ASCII, and interpolation renders a
     // Binary quoted after the BT-4170 flip (BT-4172).
-    hex := Erlang erlang list_to_binary: (Erlang erlang integer_to_list: (Erlang erlang byte_size: data) with: 16)
+    hex := Erlang erlang
+      list_to_binary: (Erlang erlang integer_to_list: (Erlang erlang byte_size: data) with: 16)
     self send: (("{hex asStringUnchecked}{nl}" concat: data) concat: nl) on: st
     Result ok: nil
 
   head: status :: Integer headers: hs :: List(Tuple) extra: extra :: String -> Binary =>
     nl := SpikeParser crlf
     lines := hs inject: "" into: [:acc :h | acc ++ "{h at: 1}: {h at: 2}{nl}"]
-    reason := status =:= 200 ifTrue: [
-      "OK"
-    ] ifFalse: [
-      status =:= 500 ifTrue: ["Internal Server Error"] ifFalse: ["Status"]
-    ]
+    reason := status =:= 200
+      ifTrue: ["OK"]
+      ifFalse: [status =:= 500 ifTrue: ["Internal Server Error"] ifFalse: ["Status"]]
     "HTTP/1.1 {status} {reason}{nl}{lines}{extra}{nl}"
 
   /// Raises on a socket error, as Bandit raises `TransportError`.
@@ -164,10 +161,7 @@ sealed typed Value subclass: SpikeExchange
   commit -> SpikeExchange =>
     st := self load
     st respState match: [
-      #unset -> self
-        sendResp: 500
-        headers: #()
-        body: "";
+      #unset -> self sendResp: 500 headers: #() body: "";
       #chunked -> self chunk: "";
       _ -> nil
     ]
@@ -182,19 +176,14 @@ sealed typed Value subclass: SpikeExchange
     n := st bodyUnread
     buf := st buffer
     final := st
-    n > 0
-      ifTrue: [
-        buf size >= n
-          ifTrue: [
-            final := (st withBuffer: (buf part: n size: buf size - n)) withBodyUnread: 0
-          ]
-          ifFalse: [
-            sock := st socket
-            sock isNil ifFalse: [
-              (sock recv: n - buf size timeout: 15000) unwrap
-            ]
-            final := (st withBuffer: "") withBodyUnread: 0
-          ]
-      ]
+    n > 0 ifTrue: [
+      buf size >= n
+        ifTrue: [final := (st withBuffer: (buf part: n size: buf size - n)) withBodyUnread: 0]
+        ifFalse: [
+          sock := st socket
+          sock isNil ifFalse: [(sock recv: n - buf size timeout: 15000) unwrap]
+          final := (st withBuffer: "") withBodyUnread: 0
+        ]
+    ]
     Erlang erlang erase: self key
     final

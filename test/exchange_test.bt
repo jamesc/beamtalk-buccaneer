@@ -19,11 +19,7 @@ TestCase subclass: ExchangeTest
 
   /// An exchange over the server side of pair, the request head already
   /// sent by the client and read.
-  open: pair request: head =>
-    self
-      open: pair
-      request: head
-      method: "GET"
+  open: pair request: head => self open: pair request: head method: "GET"
 
   open: pair request: head method: method =>
     (Erlang gen_tcp) send: (pair at: 2) with: head
@@ -45,7 +41,10 @@ TestCase subclass: ExchangeTest
 
   // ===== the request =====
   testRequestAccessors =>
-    st := (((((ExchangeState new withScheme: #https) withHost: "example.com") withPort: 8443) withPath: "/a/b") withQuery: "x=1") withHeaders: #({"host", "example.com"}, {"x-a", "1"}, {"x-a", "2"})
+    st := (((((ExchangeState new withScheme: #https) withHost: "example.com") withPort: 8443)
+      withPath: "/a/b")
+      withQuery: "x=1")
+      withHeaders: #({"host", "example.com"}, {"x-a", "1"}, {"x-a", "2"})
     ex := Exchange open: st
     self assert: ex method equals: "GET"
     self assert: ex scheme equals: #https
@@ -76,10 +75,7 @@ TestCase subclass: ExchangeTest
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
     raised := [
-      ex
-        sendResp: 200
-        headers: #()
-        body: 65
+      ex sendResp: 200 headers: #() body: 65
       false
     ] on: Error do: [:e | true]
     self assert: raised
@@ -91,10 +87,7 @@ TestCase subclass: ExchangeTest
   testSendRespCountsBytesNotCharacters =>
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
-    ex
-      sendResp: 200
-      headers: #()
-      body: "héllo"
+    ex sendResp: 200 headers: #() body: "héllo"
     resp := Loopback responseOf: pair body: 6
     self assert: (resp includesSubstring: "content-length: 6")
     self assert: (resp endsWith: "héllo")
@@ -247,9 +240,7 @@ TestCase subclass: ExchangeTest
       ++ self nl
       ++ "he"
     ex := self open: pair request: head
-    self assert: (ex readBody: #{
-      #readTimeout => 100
-    }) equals: (Result error: #timeout)
+    self assert: (ex readBody: #{#readTimeout => 100}) equals: (Result error: #timeout)
     ex forget
     Loopback close: pair
 
@@ -304,10 +295,7 @@ TestCase subclass: ExchangeTest
   testSendResp =>
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
-    ex
-      sendResp: 200
-      headers: #({"content-type", "text/plain"})
-      body: "hello"
+    ex sendResp: 200 headers: #({"content-type", "text/plain"}) body: "hello"
     self assert: ex state equals: #sent
     resp := Loopback responseOf: pair body: 5
     self assert: (resp startsWith: "HTTP/1.1 200 OK\r\n")
@@ -322,10 +310,7 @@ TestCase subclass: ExchangeTest
   testSendRespIodata =>
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
-    ex
-      sendResp: 200
-      headers: #()
-      body: #("hel", #("lo"))
+    ex sendResp: 200 headers: #() body: #("hel", #("lo"))
     resp := Loopback responseOf: pair body: 5
     self assert: (resp includesSubstring: "\r\ncontent-length: 5\r\n")
     self assert: (resp endsWith: "hello")
@@ -335,10 +320,7 @@ TestCase subclass: ExchangeTest
   testSendRespKeepsCallerDate =>
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
-    ex
-      sendResp: 200
-      headers: #({"date", "yesterday"})
-      body: ""
+    ex sendResp: 200 headers: #({"date", "yesterday"}) body: ""
     resp := Loopback responseOf: pair body: 0
     self assert: (resp includesSubstring: "\r\ndate: yesterday\r\n")
     ex finish
@@ -347,14 +329,8 @@ TestCase subclass: ExchangeTest
   testSendRespHeadHasNoBody =>
     pair := Loopback pairWithReadTimeout: 5000
     head := "HEAD / HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ self nl
-    ex := self
-      open: pair
-      request: head
-      method: "HEAD"
-    _ := ex
-      sendResp: 200
-      headers: #()
-      body: "hello"
+    ex := self open: pair request: head method: "HEAD"
+    _ := ex sendResp: 200 headers: #() body: "hello"
     resp := Loopback responseOf: pair body: 0
     // Bandit keeps the content-length a GET would carry, and sends no body.
     self assert: (resp includesSubstring: "\r\ncontent-length: 5\r\n")
@@ -362,43 +338,26 @@ TestCase subclass: ExchangeTest
     self assert: ex transport writeState equals: #sent
     ex finish
     // Nothing follows the head.
-    self
-      assert: ((Erlang gen_tcp)
-        recv: (pair at: 2)
-        with: 0
-        with: 100) isError
+    self assert: ((Erlang gen_tcp) recv: (pair at: 2) with: 0 with: 100) isError
     Loopback close: pair
 
   testSendResp204DropsBodyAndLength =>
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
-    ex
-      sendResp: 204
-      headers: #({"content-length", "5"})
-      body: "hello"
+    ex sendResp: 204 headers: #({"content-length", "5"}) body: "hello"
     resp := Loopback responseOf: pair body: 0
     self assert: (resp startsWith: "HTTP/1.1 204 No Content\r\n")
     self deny: (resp includesSubstring: "content-length")
     ex finish
-    self
-      assert: ((Erlang gen_tcp)
-        recv: (pair at: 2)
-        with: 0
-        with: 100) isError
+    self assert: ((Erlang gen_tcp) recv: (pair at: 2) with: 0 with: 100) isError
     Loopback close: pair
 
   testSecondSendRespRaises =>
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
-    ex
-      sendResp: 200
-      headers: #()
-      body: ""
+    ex sendResp: 200 headers: #() body: ""
     raised := [
-      ex
-        sendResp: 200
-        headers: #()
-        body: ""
+      ex sendResp: 200 headers: #() body: ""
       nil
     ] on: Error do: [:e | e]
     self assert: raised class equals: AlreadySent
@@ -418,10 +377,7 @@ TestCase subclass: ExchangeTest
   testCommitSentIsQuiet =>
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
-    ex
-      sendResp: 200
-      headers: #()
-      body: ""
+    ex sendResp: 200 headers: #() body: ""
     self assert: ex commit equals: ex
     ex finish
     Loopback close: pair
@@ -429,10 +385,7 @@ TestCase subclass: ExchangeTest
   testFinishDrainsUnreadBody =>
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: (self postHead: "hello") ++ "GET /next"
-    ex
-      sendResp: 200
-      headers: #()
-      body: ""
+    ex sendResp: 200 headers: #() body: ""
     next := ex finish
     self assert: next readState equals: #read
     self assert: next buffer asStringUnchecked equals: "GET /next"
@@ -442,21 +395,13 @@ TestCase subclass: ExchangeTest
   chunkedHead: pair =>
     client := pair at: 2
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not]
-      whileTrue: [
-        head := head
-          concat: (((Erlang gen_tcp)
-            recv: client
-            with: 1
-            with: 2000) unwrap)
-      ]
+    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
+      head := head concat: (((Erlang gen_tcp) recv: client with: 1 with: 2000) unwrap)
+    ]
     head asStringUnchecked
 
   chunkedBody: pair bytes: n =>
-    (((Erlang gen_tcp)
-      recv: (pair at: 2)
-      with: n
-      with: 2000) unwrap) asStringUnchecked
+    (((Erlang gen_tcp) recv: (pair at: 2) with: n with: 2000) unwrap) asStringUnchecked
 
   testSendChunkedWireFormat =>
     pair := Loopback pairWithReadTimeout: 5000
@@ -514,12 +459,7 @@ TestCase subclass: ExchangeTest
   testSendFileWhole =>
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
-    ex
-      sendFile: 200
-      headers: #()
-      path: "test/fixtures/sendfile"
-      offset: 0
-      length: #all
+    ex sendFile: 200 headers: #() path: "test/fixtures/sendfile" offset: 0 length: #all
     resp := Loopback responseOf: pair body: 6
     self assert: (resp includesSubstring: "content-length: 6")
     self assert: (resp endsWith: "ABCDEF")
@@ -529,12 +469,7 @@ TestCase subclass: ExchangeTest
   testSendFileOffsetLength =>
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
-    ex
-      sendFile: 200
-      headers: #()
-      path: "test/fixtures/sendfile"
-      offset: 1
-      length: 3
+    ex sendFile: 200 headers: #() path: "test/fixtures/sendfile" offset: 1 length: 3
     resp := Loopback responseOf: pair body: 3
     self assert: (resp includesSubstring: "content-length: 3")
     self assert: (resp endsWith: "BCD")
@@ -545,12 +480,7 @@ TestCase subclass: ExchangeTest
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
     raised := [
-      ex
-        sendFile: 200
-        headers: #()
-        path: "test/fixtures/sendfile"
-        offset: 0 - 1
-        length: 3
+      ex sendFile: 200 headers: #() path: "test/fixtures/sendfile" offset: 0 - 1 length: 3
       nil
     ] on: Error do: [:e :: Exception | e]
     self assert: (raised message includesSubstring: "Offset cannot be negative")
@@ -561,12 +491,7 @@ TestCase subclass: ExchangeTest
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
     raised := [
-      ex
-        sendFile: 200
-        headers: #()
-        path: "test/fixtures/sendfile"
-        offset: 0
-        length: 0
+      ex sendFile: 200 headers: #() path: "test/fixtures/sendfile" offset: 0 length: 0
       nil
     ] on: Error do: [:e :: Exception | e]
     self assert: (raised message includesSubstring: "Length cannot be zero or negative")
@@ -577,12 +502,7 @@ TestCase subclass: ExchangeTest
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
     raised := [
-      ex
-        sendFile: 200
-        headers: #()
-        path: "test/fixtures/sendfile"
-        offset: 1
-        length: 3000
+      ex sendFile: 200 headers: #() path: "test/fixtures/sendfile" offset: 1 length: 3000
       nil
     ] on: Error do: [:e :: Exception | e]
     self assert: (raised message includesSubstring: "only 6 octets")
@@ -597,10 +517,7 @@ TestCase subclass: ExchangeTest
     head := self chunkedHead: pair
     self assert: (head startsWith: "HTTP/1.1 103")
     self assert: (head includesSubstring: "link: </app.css>")
-    ex
-      sendResp: 200
-      headers: #()
-      body: "Informer"
+    ex sendResp: 200 headers: #() body: "Informer"
     self assert: ex state equals: #sent
     ex finish
     Loopback close: pair
@@ -656,10 +573,7 @@ TestCase subclass: ExchangeTest
     st := (ExchangeState new withTransport: transport) withMethod: "POST"
     st := st withExpectContinue: true
     ex := Exchange open: st
-    _ := ex
-      sendResp: 401
-      headers: #()
-      body: "denied"
+    _ := ex sendResp: 401 headers: #() body: "denied"
     resp := self chunkedHead: pair
     self assert: (resp startsWith: "HTTP/1.1 401")
     self assert: (resp includesSubstring: "connection: close")
@@ -675,10 +589,7 @@ TestCase subclass: ExchangeTest
     self assert: (ex inform: 103 headers: #()) equals: (Result ok: nil)
     interim := self chunkedHead: pair
     self assert: (interim startsWith: "HTTP/1.1 103")
-    _ := ex
-      sendResp: 200
-      headers: #()
-      body: "hi"
+    _ := ex sendResp: 200 headers: #() body: "hi"
     final := Loopback responseOf: pair body: 0
     self assert: (final startsWith: "HTTP/1.1 200 OK")
     self deny: (final includesSubstring: "transfer-encoding")
@@ -688,10 +599,7 @@ TestCase subclass: ExchangeTest
   testInformAfterFinalAnswersAlreadySent =>
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
-    ex
-      sendResp: 200
-      headers: #()
-      body: "done"
+    ex sendResp: 200 headers: #() body: "done"
     self assert: (ex inform: 103 headers: #()) equals: (Result error: #already_sent)
     ex finish
     Loopback close: pair
@@ -722,12 +630,7 @@ TestCase subclass: ExchangeTest
     pair := Loopback pairWithReadTimeout: 5000
     ex := self open: pair request: self getHead
     raised := [
-      ex
-        sendFile: 200
-        headers: #()
-        path: "test/fixtures"
-        offset: 0
-        length: #all
+      ex sendFile: 200 headers: #() path: "test/fixtures" offset: 0 length: #all
       nil
     ] on: Error do: [:e :: Exception | e]
     self assert: (raised message includesSubstring: "not a regular file")

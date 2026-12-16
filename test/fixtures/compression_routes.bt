@@ -14,11 +14,7 @@ sealed Object subclass: CompressionRoutes
   /// Start a server on an ephemeral port serving these routes, with the
   /// given `#http` options.
   class serverWith: http =>
-    (Buccaneer start: #{
-      #port => 0,
-      #http => http,
-      #handler => [:ex | self handle: ex]
-    }) unwrap
+    (Buccaneer start: #{#port => 0, #http => http, #handler => [:ex | self handle: ex]}) unwrap
 
   class server => self serverWith: #{}
 
@@ -30,9 +26,7 @@ sealed Object subclass: CompressionRoutes
         #scheme => #https,
         #certfile => "test/fixtures/cert.pem",
         #keyfile => "test/fixtures/key.pem",
-        #catalina => #{
-          #transportOptions => #({#alpn_preferred_protocols, #("h2")})
-        },
+        #catalina => #{#transportOptions => #({#alpn_preferred_protocols, #("h2")})},
         #http => http,
         #handler => [:ex | self handle: ex]
       }) unwrap
@@ -41,13 +35,9 @@ sealed Object subclass: CompressionRoutes
 
   class handle: ex =>
     path := ex path
-    path =:= "/send_big_body"
-      ifTrue: [
-        ^ex
-          sendResp: 200
-          headers: #({"content-length", "10000"})
-          body: self bigBody
-      ]
+    path =:= "/send_big_body" ifTrue: [
+      ^ex sendResp: 200 headers: #({"content-length", "10000"}) body: self bigBody
+    ]
     path =:= "/send_big_body_with_vary_accept_encoding" ifTrue: [
       ^self send: ex header: {"vary", "accept-encoding"}
     ]
@@ -57,86 +47,49 @@ sealed Object subclass: CompressionRoutes
     path =:= "/send_big_body_with_vary_accept_language" ifTrue: [
       ^self send: ex header: {"vary", "accept-language"}
     ]
-    path =:= "/send_204"
-      ifTrue: [
-        ^ex
-          sendResp: 204
-          headers: #()
-          body: "this is an invalid body"
-      ]
-    path =:= "/send_304"
-      ifTrue: [
-        ^ex
-          sendResp: 304
-          headers: #()
-          body: "abcde"
-      ]
-    path =:= "/send_empty"
-      ifTrue: [
-        ^ex
-          sendResp: 200
-          headers: #()
-          body: ""
-      ]
-    path =:= "/send_iolist_body"
-      ifTrue: [
-        ^ex
-          sendResp: 200
-          headers: #({"content-length", "10000"})
-          body: ((Erlang lists) duplicate: 10000 with: "a")
-      ]
-    path =:= "/send_content_encoding"
-      ifTrue: [
-        ^ex
-          sendResp: 200
-          headers: #({"content-encoding", "deflate"}, {"content-length", "10000"})
-          body: self bigBody
-      ]
-    path =:= "/send_strong_etag" ifTrue: [
-      ^self send: ex header: {"etag", """1234"""}
+    path =:= "/send_204" ifTrue: [^ex sendResp: 204 headers: #() body: "this is an invalid body"]
+    path =:= "/send_304" ifTrue: [^ex sendResp: 304 headers: #() body: "abcde"]
+    path =:= "/send_empty" ifTrue: [^ex sendResp: 200 headers: #() body: ""]
+    path =:= "/send_iolist_body" ifTrue: [
+      ^ex
+        sendResp: 200
+        headers: #({"content-length", "10000"})
+        body: ((Erlang lists) duplicate: 10000 with: "a")
     ]
-    path =:= "/send_weak_etag" ifTrue: [
-      ^self send: ex header: {"etag", "W/""1234"""}
+    path =:= "/send_content_encoding" ifTrue: [
+      ^ex
+        sendResp: 200
+        headers: #({"content-encoding", "deflate"}, {"content-length", "10000"})
+        body: self bigBody
     ]
-    path =:= "/send_malformed_w_etag" ifTrue: [
-      ^self send: ex header: {"etag", "Wonky"}
-    ]
-    path =:= "/send_no_transform" ifTrue: [
-      ^self send: ex header: {"cache-control", "no-transform"}
-    ]
+    path =:= "/send_strong_etag" ifTrue: [^self send: ex header: {"etag", """1234"""}]
+    path =:= "/send_weak_etag" ifTrue: [^self send: ex header: {"etag", "W/""1234"""}]
+    path =:= "/send_malformed_w_etag" ifTrue: [^self send: ex header: {"etag", "Wonky"}]
+    path =:= "/send_no_transform" ifTrue: [^self send: ex header: {"cache-control", "no-transform"}]
     path =:= "/send_mixed_case_no_transform" ifTrue: [
       ^self send: ex header: {"cache-control", "No-Transform"}
     ]
-    path =:= "/send_big_body_chunked"
-      ifTrue: [
-        ex sendChunked: 200 headers: #()
-        10 timesRepeat: [ex chunk: ("a" repeat: 1000)]
-        ^ex
-      ]
-    path =:= "/send_known_length_stream"
-      ifTrue: [
-        ex sendChunked: 200 headers: #({"content-length", "10000"})
-        10 timesRepeat: [ex chunk: ("a" repeat: 1000)]
-        ^ex
-      ]
-    path =:= "/chunk_response"
-      ifTrue: [
-        ex sendChunked: 200 headers: #(); chunk: "OK"; chunk: "DOKEE"
-        ^ex
-      ]
-    ex
-      sendResp: 404
-      headers: #()
-      body: "no route"
+    path =:= "/send_big_body_chunked" ifTrue: [
+      ex sendChunked: 200 headers: #()
+      10 timesRepeat: [ex chunk: ("a" repeat: 1000)]
+      ^ex
+    ]
+    path =:= "/send_known_length_stream" ifTrue: [
+      ex sendChunked: 200 headers: #({"content-length", "10000"})
+      10 timesRepeat: [ex chunk: ("a" repeat: 1000)]
+      ^ex
+    ]
+    path =:= "/chunk_response" ifTrue: [
+      ex sendChunked: 200 headers: #(); chunk: "OK"; chunk: "DOKEE"
+      ^ex
+    ]
+    ex sendResp: 404 headers: #() body: "no route"
 
   /// The big body with one extra response header, set through
   /// putRespHeader: as Bandit's helpers do.
   class send: ex header: h =>
     ex putRespHeader: (h at: 1) value: (h at: 2)
-    ex
-      sendResp: 200
-      headers: #()
-      body: self bigBody
+    ex sendResp: 200 headers: #() body: self bigBody
 
   /// Inflate a zlib (deflate) body.
   class inflate: body =>

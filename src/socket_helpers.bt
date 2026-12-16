@@ -13,11 +13,10 @@ typed Object subclass: SocketHelpers
   /// the Phase 2 adapter takes the peer as the connection's remote IP.
   class sealed connData: sock :: Socket -> Tuple(Boolean, Tuple | Symbol) =>
     peer := sock peername
-    (peer isError or: [(peer value) isNil])
-      ifTrue: [
-        reason := peer isError ifTrue: [peer error] ifFalse: [#no_peername]
-        TransportError signal: ("Unable to obtain conn_data: " ++ reason printString) reason: reason
-      ]
+    (peer isError or: [(peer value) isNil]) ifTrue: [
+      reason := peer isError ifTrue: [peer error] ifFalse: [#no_peername]
+      TransportError signal: ("Unable to obtain conn_data: " ++ reason printString) reason: reason
+    ]
     address :: Tuple := peer value
     {sock isSecure, address at: 1}
 
@@ -33,8 +32,6 @@ typed Object subclass: SocketHelpers
   class sealed iodataEmpty: data :: Object -> Boolean =>
     data match: [
       b :: Binary -> (Erlang erlang byte_size: b) =:= 0;
-      l :: List -> l allSatisfy: [:each :: Object |
-        SocketHelpers iodataEmpty: each
-      ];
+      l :: List -> l allSatisfy: [:each :: Object | SocketHelpers iodataEmpty: each];
       _ -> false
     ]

@@ -12,21 +12,15 @@ sealed typed Object subclass: LogCapture
   class attach: name :: Symbol -> String =>
     path := (System getEnv: "TMPDIR" default: "/tmp") ++ "/" ++ name asString ++ ".log"
     chars := path toBytes
-    result := self
-      serialized: [
-        (Erlang logger) remove_handler: name
-        (File exists: path) ifTrue: [File delete: path]
-        (Erlang logger)
-          add_handler: name
-          with: #logger_std_h
-          with: #{
-            #level => #debug,
-            #config => #{#type => #file, #file => chars}
-          }
-      ]
-    result isError ifTrue: [
-      Error signal: "LogCapture attach failed: " ++ result error printString
+    result := self serialized: [
+      (Erlang logger) remove_handler: name
+      (File exists: path) ifTrue: [File delete: path]
+      (Erlang logger)
+        add_handler: name
+        with: #logger_std_h
+        with: #{#level => #debug, #config => #{#type => #file, #file => chars}}
     ]
+    result isError ifTrue: [Error signal: "LogCapture attach failed: " ++ result error printString]
     path
 
   class detach: name :: Symbol -> Nil =>
@@ -47,11 +41,10 @@ sealed typed Object subclass: LogCapture
   /// load can take a second or more to land).
   class await: token :: String in: path :: String -> String =>
     content := ""
-    60
-      timesRepeat: [
-        read := File readAll: path
-        content := read isError ifTrue: [""] ifFalse: [read value]
-        (content includesSubstring: token) ifTrue: [^content]
-        Timer sleep: 50
-      ]
+    60 timesRepeat: [
+      read := File readAll: path
+      content := read isError ifTrue: [""] ifFalse: [read value]
+      (content includesSubstring: token) ifTrue: [^content]
+      Timer sleep: 50
+    ]
     content

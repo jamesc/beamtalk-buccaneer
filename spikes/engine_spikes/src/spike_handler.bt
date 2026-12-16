@@ -37,36 +37,26 @@ typed Handler subclass: SpikeHandler
     // is not a legal match pattern).
     buffer := (data isKindOf: Binary) ifTrue: [data] ifFalse: [""]
     keep := true
-    [keep and: [buffer size > 0]]
-      whileTrue: [
-        outcome := self
-          serve: buffer
-          socket: sock
-          options: opts
-        outcome isNil ifTrue: [keep := false] ifFalse: [buffer := outcome]
-      ]
+    [keep and: [buffer size > 0]] whileTrue: [
+      outcome := self serve: buffer socket: sock options: opts
+      outcome isNil ifTrue: [keep := false] ifFalse: [buffer := outcome]
+    ]
     keep ifTrue: [HandlerResult continue: st] ifFalse: [HandlerResult close: st]
 
   /// One request. Answers the bytes after it (empty, or a pipelined
   /// request) to keep the connection, or nil to close it.
   serve: buffer :: Binary socket: sock :: Socket options: opts :: Dictionary -> Binary | Nil =>
     head := SpikeParser readHead: buffer socket: sock
-    head isError
-      ifTrue: [
-        nl := SpikeParser crlf
-        sock send: "HTTP/1.1 400 Bad Request{nl}content-length: 0{nl}connection: close{nl}{nl}"
-        ^nil
-      ]
+    head isError ifTrue: [
+      nl := SpikeParser crlf
+      sock send: "HTTP/1.1 400 Bad Request{nl}content-length: 0{nl}connection: close{nl}{nl}"
+      ^nil
+    ]
     {request, rest} := head value
-    ex := SpikeExchange
-      open: request
-      socket: sock
-      buffer: rest
+    ex := SpikeExchange open: request socket: sock buffer: rest
     handler := opts at: #handler ifAbsent: [nil]
     raised := nil
-    [
-      handler isNil ifFalse: [handler value: ex]
-    ] on: Exception do: [:e | raised := e]
+    [handler isNil ifFalse: [handler value: ex]] on: Exception do: [:e | raised := e]
     raised isNil ifFalse: [^self failed: ex options: opts]
     ex commit
     final := ex finish
@@ -77,11 +67,11 @@ typed Handler subclass: SpikeHandler
   /// The handler raised (Bandit's `handle_error`): a 500 if nothing was
   /// sent, then close; the exchange state is forgotten either way.
   failed: ex :: SpikeExchange options: opts :: Dictionary -> Nil =>
-    ex state =:= #unset
-      ifTrue: [
-        nl := SpikeParser crlf
-        ex load socket send: "HTTP/1.1 500 Internal Server Error{nl}content-length: 0{nl}connection: close{nl}{nl}"
-      ]
+    ex state =:= #unset ifTrue: [
+      nl := SpikeParser crlf
+      ex load socket
+        send: "HTTP/1.1 500 Internal Server Error{nl}content-length: 0{nl}connection: close{nl}{nl}"
+    ]
     Erlang erlang erase: ex key
     probe := opts at: #probe ifAbsent: [nil]
     probe isNil ifFalse: [self record: probe]
@@ -104,12 +94,7 @@ typed Handler subclass: SpikeHandler
   clearProcessDictionary -> Nil =>
     base := self.baseline
     keys :: List(Object) := Erlang erlang get_keys
-    keys
-      do: [:k |
-        ((base includes: k) or: [
-          self isEngineKey: k
-        ]) ifFalse: [Erlang erlang erase: k]
-      ]
+    keys do: [:k | ((base includes: k) or: [self isEngineKey: k]) ifFalse: [Erlang erlang erase: k]]
     nil
 
   isEngineKey: k :: Object -> Boolean =>
@@ -125,21 +110,17 @@ typed Handler subclass: SpikeHandler
   record: probe :: Object -> Nil =>
     Erlang erlang garbage_collect
     keys :: List(Object) := Erlang erlang get_keys
-    exchanges := (keys
-      select: [:k |
-        k match: [
-          {#buccaneer_exchange, _r} -> true;
-          _ -> false
-        ]
-      ]) size
+    exchanges := (keys select: [:k |
+      k match: [
+        {#buccaneer_exchange, _r} -> true;
+        _ -> false
+      ]
+    ]) size
     heap := Erlang erlang process_info: Erlang erlang self with: #total_heap_size
     (probe match: [
       p :: SpikeProbe -> p;
       _ -> nil
-    ])
-      ifNotNil: [:p |
-        p record: {self.served, keys size, heap, exchanges, keys, self.dataCalls}!
-      ]
+    ]) ifNotNil: [:p | p record: {self.served, keys size, heap, exchanges, keys, self.dataCalls}!]
     nil
 
   served -> Integer => self.served

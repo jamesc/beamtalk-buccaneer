@@ -27,58 +27,68 @@ TestCase subclass: HTTP2StreamTest
     self assert: (cooked size) equals: 0
 
   testAuthorityPort =>
-    headers := #({":method", "GET"}, {":scheme", "http"}, {":path", "/x"}, {":authority", "example.com:8080"})
+    headers := #(
+      {":method", "GET"},
+      {":scheme", "http"},
+      {":path", "/x"},
+      {":authority", "example.com:8080"}
+    )
     {_, target, _, _} := self stream checkRequestHeaders: headers
     self assert: (target at: 2) equals: "example.com"
     self assert: (target at: 3) equals: 8080
 
   testMissingMethod =>
     headers := #({":scheme", "https"}, {":path", "/"}, {":authority", "example.com"})
-    caught := [
-      self stream checkRequestHeaders: headers
-    ] on: H2StreamError do: [:e :: H2StreamError | e message]
+    caught := [self stream checkRequestHeaders: headers]
+      on: H2StreamError
+      do: [:e :: H2StreamError | e message]
     self assert: (caught includesSubstring: "Expected 1 :method headers")
 
   testPseudoAfterRegular =>
     headers := #({":method", "GET"}, {"x-a", "b"}, {":path", "/"})
-    caught := [
-      self stream checkRequestHeaders: headers
-    ] on: H2StreamError do: [:e :: H2StreamError | e message]
+    caught := [self stream checkRequestHeaders: headers]
+      on: H2StreamError
+      do: [:e :: H2StreamError | e message]
     self assert: (caught includesSubstring: "pseudo headers after regular one")
 
   testUnknownPseudo =>
     headers := #({":method", "GET"}, {":scheme", "https"}, {":path", "/"}, {":custom", "x"})
-    caught := [
-      self stream checkRequestHeaders: headers
-    ] on: H2StreamError do: [:e :: H2StreamError | e message]
+    caught := [self stream checkRequestHeaders: headers]
+      on: H2StreamError
+      do: [:e :: H2StreamError | e message]
     self assert: (caught includesSubstring: "invalid pseudo header")
 
   testUppercaseHeader =>
     headers := #({":method", "GET"}, {":scheme", "https"}, {":path", "/"}, {"X-A", "b"})
-    caught := [
-      self stream checkRequestHeaders: headers
-    ] on: H2StreamError do: [:e :: H2StreamError | e message]
+    caught := [self stream checkRequestHeaders: headers]
+      on: H2StreamError
+      do: [:e :: H2StreamError | e message]
     self assert: (caught includesSubstring: "uppercase header")
 
   testConnectionHeader =>
     headers := #({":method", "GET"}, {":scheme", "https"}, {":path", "/"}, {"connection", "close"})
-    caught := [
-      self stream checkRequestHeaders: headers
-    ] on: H2StreamError do: [:e :: H2StreamError | e message]
+    caught := [self stream checkRequestHeaders: headers]
+      on: H2StreamError
+      do: [:e :: H2StreamError | e message]
     self assert: (caught includesSubstring: "connection-specific header")
 
   testBadTe =>
     headers := #({":method", "GET"}, {":scheme", "https"}, {":path", "/"}, {"te", "chunked"})
-    caught := [
-      self stream checkRequestHeaders: headers
-    ] on: H2StreamError do: [:e :: H2StreamError | e message]
+    caught := [self stream checkRequestHeaders: headers]
+      on: H2StreamError
+      do: [:e :: H2StreamError | e message]
     self assert: (caught includesSubstring: "invalid TE header")
 
   testBadContentLength =>
-    headers := #({":method", "POST"}, {":scheme", "https"}, {":path", "/"}, {"content-length", "nope"})
-    caught := [
-      self stream checkRequestHeaders: headers
-    ] on: H2StreamError do: [:e :: H2StreamError | e message]
+    headers := #(
+      {":method", "POST"},
+      {":scheme", "https"},
+      {":path", "/"},
+      {"content-length", "nope"}
+    )
+    caught := [self stream checkRequestHeaders: headers]
+      on: H2StreamError
+      do: [:e :: H2StreamError | e message]
     self assert: ((caught size) > 0)
 
   testContentLengthKept =>
@@ -87,20 +97,36 @@ TestCase subclass: HTTP2StreamTest
     self assert: length equals: 3
 
   testCookiesCombined =>
-    headers := #({":method", "GET"}, {":scheme", "https"}, {":path", "/"}, {"cookie", "a=1"}, {"cookie", "b=2"})
+    headers := #(
+      {":method", "GET"},
+      {":scheme", "https"},
+      {":path", "/"},
+      {"cookie", "a=1"},
+      {"cookie", "b=2"}
+    )
     {_, _, cooked, _} := self stream checkRequestHeaders: headers
     self assert: (cooked size) equals: 1
     self assert: (cooked first at: 2) equals: "a=1; b=2"
 
   testBadPath =>
-    headers := #({":method", "GET"}, {":scheme", "https"}, {":path", "relative"}, {":authority", "example.com"})
-    caught := [
-      self stream checkRequestHeaders: headers
-    ] on: H2StreamError do: [:e :: H2StreamError | e message]
+    headers := #(
+      {":method", "GET"},
+      {":scheme", "https"},
+      {":path", "relative"},
+      {":authority", "example.com"}
+    )
+    caught := [self stream checkRequestHeaders: headers]
+      on: H2StreamError
+      do: [:e :: H2StreamError | e message]
     self assert: (caught includesSubstring: "Path does not start with /")
 
   testAsteriskPath =>
-    headers := #({":method", "OPTIONS"}, {":scheme", "https"}, {":path", "*"}, {":authority", "example.com"})
+    headers := #(
+      {":method", "OPTIONS"},
+      {":scheme", "https"},
+      {":path", "*"},
+      {":authority", "example.com"}
+    )
     {_, target, _, _} := self stream checkRequestHeaders: headers
     self assert: (target at: 4) equals: "*"
 
@@ -113,16 +139,16 @@ TestCase subclass: HTTP2StreamTest
       recvWindow: 65535
       sendfileChunk: 1048576
       contentLength: nil)
-    caught := [
-      s checkRequestHeaders: headers
-    ] on: H2StreamError do: [:e :: H2StreamError | e reason]
+    caught := [s checkRequestHeaders: headers]
+      on: H2StreamError
+      do: [:e :: H2StreamError | e reason]
     self assert: (caught at: 2) equals: 7
 
   testCheckHeadEndStreamWithBytesRemaining =>
     headers := #({":method", "POST"}, {":scheme", "https"}, {":path", "/"}, {"content-length", "3"})
-    caught := [
-      self stream checkHead: headers endStream: true
-    ] on: H2StreamError do: [:e :: H2StreamError | e message]
+    caught := [self stream checkHead: headers endStream: true]
+      on: H2StreamError
+      do: [:e :: H2StreamError | e message]
     self assert: (caught includesSubstring: "END_STREAM with bytes remaining")
 
   testCheckHeadEndStreamWithZeroLengthIsValid =>

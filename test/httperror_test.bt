@@ -4,9 +4,7 @@
 TestCase subclass: HTTPErrorTest
 
   testReasonRoundTrip =>
-    err := [
-      HTTPError signal: "Request URI is too long" reason: 414
-    ] on: HTTPError do: [:e | e]
+    err := [HTTPError signal: "Request URI is too long" reason: 414] on: HTTPError do: [:e | e]
     self assert: err message equals: "Request URI is too long"
     self assert: err reason equals: 414
 
@@ -21,9 +19,9 @@ TestCase subclass: HTTPErrorTest
     self assert: (HTTPError statusFor: plain) equals: 400
 
   testPassPreservesReason =>
-    err := [
-      [HTTPError signal: "x" reason: 414] on: HTTPError do: [:e | e pass]
-    ] on: HTTPError do: [:e | e]
+    err := [[HTTPError signal: "x" reason: 414] on: HTTPError do: [:e | e pass]]
+      on: HTTPError
+      do: [:e | e]
     self assert: err reason equals: 414
     self assert: err message equals: "x"
 
@@ -40,5 +38,4 @@ TestCase subclass: HTTPErrorTest
       ]
     self assert: caught
 
-  testShouldRaiseSignal =>
-    self should: [HTTPError signal: "boom"] raise: #signal
+  testShouldRaiseSignal => self should: [HTTPError signal: "boom"] raise: #signal

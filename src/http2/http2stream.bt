@@ -33,8 +33,16 @@ sealed typed Value subclass: HTTP2Stream
   field: heldHead :: Binary | Nil = nil
 
   /// A stream for the connection process with the negotiated windows.
-  class init: conn :: ConnectionHandler | Nil sid: sid :: Integer sendWindow: sw :: Integer recvWindow: rw :: Integer sendfileChunk: chunk :: Integer contentLength: cl :: Integer | Nil -> HTTP2Stream =>
-    ((((((HTTP2Stream new withConnection: conn) withStreamId: sid) withSendWindowSize: sw) withRecvWindowSize: rw) withSendfileChunkSize: chunk) withBytesRemaining: cl)
+  class init: conn :: ConnectionHandler | Nil
+    sid: sid :: Integer
+    sendWindow: sw :: Integer
+    recvWindow: rw :: Integer
+    sendfileChunk: chunk :: Integer
+    contentLength: cl :: Integer | Nil -> HTTP2Stream =>
+    ((((((HTTP2Stream new withConnection: conn) withStreamId: sid) withSendWindowSize: sw)
+      withRecvWindowSize: rw)
+      withSendfileChunkSize: chunk)
+      withBytesRemaining: cl)
 
   /// A response header block that needs no HPACK dynamic table, so the
   /// stream process can encode it in any order with other streams' (the
@@ -54,24 +62,15 @@ sealed typed Value subclass: HTTP2Stream
       _ -> nil
     ]
     first := index isNil
-      ifTrue: [
-        HPACK
-          literalPlain: 8
-          value: status printString
-          huffman: false
-      ]
+      ifTrue: [HPACK literalPlain: 8 value: status printString huffman: false]
       ifFalse: [HPACK encodeIndexed: index]
-    fields := headers
-      collect: [:h :: Tuple |
-        {name, value} := h
-        // hpack 0.1.1 removed `validateHeader:value:` (BT-4362 perf);
-        // `literalPlainNew:` takes Binary params, so non-binary
-        // names/values still raise at that boundary.
-        HPACK
-          literalPlainNew: name
-          value: value
-          huffman: false
-      ]
+    fields := headers collect: [:h :: Tuple |
+      {name, value} := h
+      // hpack 0.1.1 removed `validateHeader:value:` (BT-4362 perf);
+      // `literalPlainNew:` takes Binary params, so non-binary
+      // names/values still raise at that boundary.
+      HPACK literalPlainNew: name value: value huffman: false
+    ]
     Binary fromIolist: #(first, fields)
 
   /// Validate decoded request headers: answers {method, target, headers,
@@ -89,7 +88,12 @@ sealed typed Value subclass: HTTP2Stream
     contentLength := self contentLength: rest
     {host, port} := self hostAndPort: pseudo
     cooked := self combineCookies: rest
-    {method, {self schemeFor: schemeName, host, port, (self checkedPath: path)}, cooked, contentLength}
+    {
+      method,
+      {self schemeFor: schemeName, host, port, (self checkedPath: path)},
+      cooked,
+      contentLength
+    }
 
   /// Map the :scheme value to a Scheme (:https only for "https").
   schemeFor: scheme :: String -> Symbol =>
@@ -100,23 +104,19 @@ sealed typed Value subclass: HTTP2Stream
   /// decodes to Binary); non-UTF-8 names are stream errors, other
   /// opaque values pass through for the regular-header paths.
   stringHeaders: headers :: List(Tuple) -> List(Tuple) =>
-    headers
-      collect: [:h :: Tuple |
-        {rawName, rawValue} := h
-        name := Headers stringOrOpaque: rawName
-        (name isKindOf: String)
-          ifFalse: [
-            H2StreamError
-              signal: "Received invalid header name"
-              code: HTTP2Errors protocolError
-              streamId: self streamId
-          ]
-        // The HPACK static table decodes an entry with no value (an
-        // indexed user-agent, say) as nil: an empty value.
-        {name, (rawValue isNil ifTrue: [
-          ""
-        ] ifFalse: [Headers stringOrOpaque: rawValue])}
+    headers collect: [:h :: Tuple |
+      {rawName, rawValue} := h
+      name := Headers stringOrOpaque: rawName
+      (name isKindOf: String) ifFalse: [
+        H2StreamError
+          signal: "Received invalid header name"
+          code: HTTP2Errors protocolError
+          streamId: self streamId
       ]
+      // The HPACK static table decodes an entry with no value (an
+      // indexed user-agent, say) as nil: an empty value.
+      {name, (rawValue isNil ifTrue: [""] ifFalse: [Headers stringOrOpaque: rawValue])}
+    ]
 
   /// Split leading pseudo-headers from regular ones; a pseudo-header
   /// after a regular one is a stream error.
@@ -124,54 +124,50 @@ sealed typed Value subclass: HTTP2Stream
     pseudo := #()
     rest := #()
     seenRegular := false
-    headers
-      do: [:h :: Tuple |
-        name := h at: 1
-        (name startsWith: ":")
-          ifTrue: [
-            seenRegular
-              ifTrue: [
-                H2StreamError
-                  signal: "Received pseudo headers after regular one"
-                  code: HTTP2Errors protocolError
-                  streamId: self streamId
-              ]
-            pseudo := pseudo add: h
+    headers do: [:h :: Tuple |
+      name := h at: 1
+      (name startsWith: ":")
+        ifTrue: [
+          seenRegular ifTrue: [
+            H2StreamError
+              signal: "Received pseudo headers after regular one"
+              code: HTTP2Errors protocolError
+              streamId: self streamId
           ]
-          ifFalse: [
-            seenRegular := true
-            rest := rest add: h
-          ]
-      ]
+          pseudo := pseudo add: h
+        ]
+        ifFalse: [
+          seenRegular := true
+          rest := rest add: h
+        ]
+    ]
     {pseudo, rest}
 
   /// Only request pseudo-headers may appear.
   checkPseudo: pseudo :: List(Tuple) -> HTTP2Stream =>
-    pseudo
-      do: [:h :: Tuple |
-        name := h at: 1
-        ((name =:= ":method" or: [
-          name =:= ":scheme"
-        ]) or: [name =:= ":authority" or: [name =:= ":path"]])
-          ifFalse: [
-            H2StreamError
-              signal: "Received invalid pseudo header"
-              code: HTTP2Errors protocolError
-              streamId: self streamId
-          ]
-      ]
+    pseudo do: [:h :: Tuple |
+      name := h at: 1
+      ((name =:= ":method" or: [name =:= ":scheme"]) or: [
+        name =:= ":authority" or: [name =:= ":path"]
+      ])
+        ifFalse: [
+          H2StreamError
+            signal: "Received invalid pseudo header"
+            code: HTTP2Errors protocolError
+            streamId: self streamId
+        ]
+    ]
     self
 
   /// The single value of a required pseudo-header.
   exactlyOnce: pseudo :: List(Tuple) name: want :: String -> String =>
     found := pseudo select: [:h :: Tuple | (h at: 1) =:= want]
-    found size =:= 1
-      ifFalse: [
-        H2StreamError
-          signal: ("Expected 1 " ++ want ++ " headers")
-          code: HTTP2Errors protocolError
-          streamId: self streamId
-      ]
+    found size =:= 1 ifFalse: [
+      H2StreamError
+        signal: ("Expected 1 " ++ want ++ " headers")
+        code: HTTP2Errors protocolError
+        streamId: self streamId
+    ]
     value := found first at: 2
     value match: [
       s :: String -> s;
@@ -193,41 +189,47 @@ sealed typed Value subclass: HTTP2Stream
   /// An optional pseudo-header appears at most once.
   atMostOnce: pseudo :: List(Tuple) name: want :: String -> HTTP2Stream =>
     found := pseudo select: [:h :: Tuple | (h at: 1) =:= want]
-    found size > 1
-      ifTrue: [
-        H2StreamError
-          signal: ("Expected at most 1 " ++ want ++ " headers")
-          code: HTTP2Errors protocolError
-          streamId: self streamId
-      ]
+    found size > 1 ifTrue: [
+      H2StreamError
+        signal: ("Expected at most 1 " ++ want ++ " headers")
+        code: HTTP2Errors protocolError
+        streamId: self streamId
+    ]
     self
 
   /// Regular header checks: lowercase names, no connection headers,
   /// valid TE, valid field values.
   checkRegular: headers :: List(Tuple) -> HTTP2Stream =>
-    headers
-      do: [:h :: Tuple |
-        name := h at: 1
-        (name asciiLowercase =:= name)
-          ifFalse: [
-            H2StreamError
-              signal: "Received uppercase header"
-              code: HTTP2Errors protocolError
-              streamId: self streamId
-          ]
-        (self connectionHeader: name)
-          ifTrue: [
-            H2StreamError
-              signal: "Received connection-specific header"
-              code: HTTP2Errors protocolError
-              streamId: self streamId
-          ]
+    headers do: [:h :: Tuple |
+      name := h at: 1
+      (name asciiLowercase =:= name) ifFalse: [
+        H2StreamError
+          signal: "Received uppercase header"
+          code: HTTP2Errors protocolError
+          streamId: self streamId
       ]
+      (self connectionHeader: name) ifTrue: [
+        H2StreamError
+          signal: "Received connection-specific header"
+          code: HTTP2Errors protocolError
+          streamId: self streamId
+      ]
+    ]
     _ := self checkTe: headers
     self checkFieldValues: headers
 
   connectionHeader: name :: String -> Boolean =>
-    (#("connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "trailers", "transfer-encoding", "upgrade") includes: name)
+    (#(
+      "connection",
+      "keep-alive",
+      "proxy-authenticate",
+      "proxy-authorization",
+      "proxy-connection",
+      "trailers",
+      "transfer-encoding",
+      "upgrade"
+    )
+      includes: name)
 
   /// TE may be absent or exactly "trailers".
   checkTe: headers :: List(Tuple) -> HTTP2Stream =>
@@ -248,28 +250,22 @@ sealed typed Value subclass: HTTP2Stream
       streamId: self streamId
 
   checkFieldValues: headers :: List(Tuple) -> HTTP2Stream =>
-    headers
-      do: [:h :: Tuple |
-        (Headers fieldValueValid: (h at: 2))
-          ifFalse: [
-            H2StreamError
-              signal: "Field value contains invalid characters (RFC9113§8.2.1)"
-              code: HTTP2Errors protocolError
-              streamId: self streamId
-          ]
+    headers do: [:h :: Tuple |
+      (Headers fieldValueValid: (h at: 2)) ifFalse: [
+        H2StreamError
+          signal: "Field value contains invalid characters (RFC9113§8.2.1)"
+          code: HTTP2Errors protocolError
+          streamId: self streamId
       ]
+    ]
     self
 
   /// The content-length, if any (a disagreement is a stream error).
   contentLength: headers :: List(Tuple) -> Integer | Nil =>
     result := Headers getContentLength: headers
-    result isOk
-      ifFalse: [
-        H2StreamError
-          signal: result error
-          code: HTTP2Errors protocolError
-          streamId: self streamId
-      ]
+    result isOk ifFalse: [
+      H2StreamError signal: result error code: HTTP2Errors protocolError streamId: self streamId
+    ]
     result value
 
   /// {host, port} from :authority; a missing authority answers nils
@@ -291,9 +287,7 @@ sealed typed Value subclass: HTTP2Stream
     crumbs := headers select: [:h :: Tuple | (h at: 1) =:= "cookie"]
     others := headers reject: [:h :: Tuple | (h at: 1) =:= "cookie"]
     crumbs isEmpty ifTrue: [^others]
-    combined := self joinCrumbs: (crumbs collect: [:h :: Tuple |
-      h at: 2
-    ]) acc: ""
+    combined := self joinCrumbs: (crumbs collect: [:h :: Tuple | h at: 2]) acc: ""
     combined isEmpty ifTrue: [^others]
     others addFirst: {"cookie", combined}
 
@@ -317,9 +311,7 @@ sealed typed Value subclass: HTTP2Stream
   /// This stream's connection actor, or a TransportError when gone.
   conn -> ConnectionHandler =>
     c := self connection
-    c isNil ifTrue: [
-      TransportError signal: "Unrecoverable error: stream has no connection"
-    ]
+    c isNil ifTrue: [TransportError signal: "Unrecoverable error: stream has no connection"]
     c
 
   /// A blocking connection call with this stream's read timeout: a timed
@@ -327,24 +319,22 @@ sealed typed Value subclass: HTTP2Stream
   /// proxy here was an actor per call, and it leaked whenever the stream
   /// process was killed mid-call: `ensure:` does not run on a kill.)
   callConn: selector :: Symbol args: args :: List -> Dynamic =>
-    self conn
-      perform: selector
-      withArguments: args
-      timeout: self readTimeout
+    self conn perform: selector withArguments: args timeout: self readTimeout
 
   version -> HttpVersion => #http2
 
   /// The negotiated version (Bandit's version/1).
   readHeaders -> Tuple(String, Tuple, HttpHeaders, HTTP2Stream) =>
     head := self requestHead
-    {headers, endStream} := head isNil ifTrue: [
-      self conn h2ReadHeaders: self streamId
-    ] ifFalse: [head]
+    {
+      headers,
+      endStream
+    } := head isNil ifTrue: [self conn h2ReadHeaders: self streamId] ifFalse: [head]
     // The connection no longer validates the head (BT-4476): an invalid
     // one resets the stream from here, as a broken body does in readData:.
-    checked := [
-      self checkHead: headers endStream: endStream
-    ] on: H2StreamError do: [:e :: H2StreamError | self failStream: e]
+    checked := [self checkHead: headers endStream: endStream]
+      on: H2StreamError
+      do: [:e :: H2StreamError | self failStream: e]
     {method, target, cooked, contentLength} := checked
     next := ((self withBytesRemaining: contentLength) withState: #open) withRequestHead: nil
     {method, target, cooked, (next withRequestEnded: endStream)}
@@ -361,30 +351,29 @@ sealed typed Value subclass: HTTP2Stream
     // A body that breaks its framing dies here in the stream process,
     // not in serve:: RST it like a frame-path stream error, then fail
     // the read so the handler sees a closed body.
-    checked := [
-      self checkData: data ended: ended
-    ] on: H2StreamError do: [:e :: H2StreamError | self failStream: e]
+    checked := [self checkData: data ended: ended]
+      on: H2StreamError
+      do: [:e :: H2StreamError | self failStream: e]
     status := (more or: [ended not]) ifTrue: [#more] ifFalse: [#ok]
     {status, data, (checked withRequestEnded: status =:= #ok)}
 
   /// The full request-head validation: answers {method, target, headers,
   /// contentLength}. Raises H2StreamError.
-  checkHead: headers :: List(Tuple) endStream: endStream :: Boolean -> Tuple(String, Tuple, List(Tuple), Integer | Nil) =>
+  checkHead: headers :: List(Tuple)
+    endStream: endStream :: Boolean -> Tuple(String, Tuple, List(Tuple), Integer | Nil) =>
     checked := self checkRequestHeaders: headers
     contentLength := checked at: 4
-    endStream
-      ifTrue: [
-        contentLength match: [
-          n :: Integer -> n =:= 0
-            ifFalse: [
-              H2StreamError
-                signal: "Received END_STREAM with bytes remaining"
-                code: HTTP2Errors protocolError
-                streamId: self streamId
-            ];
-          _ -> nil
-        ]
+    endStream ifTrue: [
+      contentLength match: [
+        n :: Integer -> n =:= 0 ifFalse: [
+          H2StreamError
+            signal: "Received END_STREAM with bytes remaining"
+            code: HTTP2Errors protocolError
+            streamId: self streamId
+        ];
+        _ -> nil
       ]
+    ]
     checked
 
   /// RST_STREAM a stream whose request broke the protocol, then fail the
@@ -402,10 +391,7 @@ sealed typed Value subclass: HTTP2Stream
     ]
     // The connection logs the error per #logStreamErrors (as it did when it
     // validated the head) and sends the RST.
-    self conn
-      h2ResetStream: self streamId
-      code: code
-      error: e
+    self conn h2ResetStream: self streamId code: code error: e
     // Reason #closed keeps the pipeline from logging the same reset again
     // as a protocol error: the stream error was logged above.
     TransportError signal: "stream reset" reason: #closed
@@ -415,20 +401,18 @@ sealed typed Value subclass: HTTP2Stream
     left := self bytesRemaining
     left isNil ifTrue: [^self]
     now := left - data size
-    now < 0
-      ifTrue: [
-        H2StreamError
-          signal: "Received more data than content-length"
-          code: HTTP2Errors protocolError
-          streamId: self streamId
-      ]
-    (ended and: [now > 0])
-      ifTrue: [
-        H2StreamError
-          signal: "Received END_STREAM with bytes remaining"
-          code: HTTP2Errors protocolError
-          streamId: self streamId
-      ]
+    now < 0 ifTrue: [
+      H2StreamError
+        signal: "Received more data than content-length"
+        code: HTTP2Errors protocolError
+        streamId: self streamId
+    ]
+    (ended and: [now > 0]) ifTrue: [
+      H2StreamError
+        signal: "Received END_STREAM with bytes remaining"
+        code: HTTP2Errors protocolError
+        streamId: self streamId
+    ]
     self withBytesRemaining: now
 
   /// The response head; answers the next transport.
@@ -436,19 +420,17 @@ sealed typed Value subclass: HTTP2Stream
   /// holds it in sendBuffer), so a small response is one connection call.
   /// The head is HPACK-encoded here, in the stream process, so the
   /// connection only frames it.
-  sendHeaders: status :: Integer headers: headers :: HttpHeaders disposition: disposition :: BodyDisposition -> HTTP2Stream =>
+  sendHeaders: status :: Integer
+    headers: headers :: HttpHeaders
+    disposition: disposition :: BodyDisposition -> HTTP2Stream =>
     block := HTTP2Stream encodeHead: status headers: headers
     disposition =:= #raw ifTrue: [^(self withHeldHead: block) withState: #open]
     // A head that ends both sides needs no answer (see sendData:).
-    (disposition =:= #noBody and: [self requestEnded])
-      ifTrue: [
-        (self conn) h2PushHeaders: self streamId block: block!
-        ^self withState: #localClosed
-      ]
-    self conn
-      h2SendBlock: self streamId
-      block: block
-      endStream: (disposition =:= #noBody)
+    (disposition =:= #noBody and: [self requestEnded]) ifTrue: [
+      (self conn) h2PushHeaders: self streamId block: block!
+      ^self withState: #localClosed
+    ]
+    self conn h2SendBlock: self streamId block: block endStream: (disposition =:= #noBody)
     self withState: (self sendStateAfter: disposition)
 
   /// The stream state after sending a head: informational heads change
@@ -470,24 +452,18 @@ sealed typed Value subclass: HTTP2Stream
     // The final bytes of a stream whose request has ended need no
     // answer: nothing is left to read or drain, so cast them (the
     // connection queues what the windows cannot take yet).
-    (endRequest and: [self requestEnded])
-      ifTrue: [
-        head isNil
-          ifTrue: [(self conn) h2PushData: self streamId data: bin!]
-          ifFalse: [
-            (self conn)
-              h2PushResponse: self streamId
-              block: head
-              data: bin!
-          ]
-        ^(self withHeldHead: nil) withState: #localClosed
-      ]
+    (endRequest and: [self requestEnded]) ifTrue: [
+      head isNil
+        ifTrue: [(self conn) h2PushData: self streamId data: bin!]
+        ifFalse: [(self conn) h2PushResponse: self streamId block: head data: bin!]
+      ^(self withHeldHead: nil) withState: #localClosed
+    ]
     head isNil
-      ifTrue: [
-        self callConn: #h2SendData:data:endStream: args: #(self streamId, bin, endRequest)
-      ]
+      ifTrue: [self callConn: #h2SendData:data:endStream: args: #(self streamId, bin, endRequest)]
       ifFalse: [
-        self callConn: #h2SendResponse:block:data:endStream: args: #(self streamId, head, bin, endRequest)
+        self
+          callConn: #h2SendResponse:block:data:endStream:
+          args: #(self streamId, head, bin, endRequest)
       ]
     sent := self withHeldHead: nil
     endRequest ifTrue: [^sent withState: #localClosed]
@@ -498,10 +474,7 @@ sealed typed Value subclass: HTTP2Stream
   flushHeldHead -> HTTP2Stream =>
     head := self heldHead
     head isNil ifTrue: [^self]
-    self conn
-      h2SendBlock: self streamId
-      block: head
-      endStream: false
+    self conn h2SendBlock: self streamId block: head endStream: false
     self withHeldHead: nil
 
   /// A file response; answers the next transport. Exchange resolves
@@ -510,67 +483,48 @@ sealed typed Value subclass: HTTP2Stream
   /// the stream process, so each piece waits on flow control in turn and
   /// the connection actor never holds the file.
   sendfile: path :: String offset: offset :: Integer length: length :: Object -> HTTP2Stream =>
-    self heldHead isNil
-      ifFalse: [
-        ^self flushHeldHead
-          sendfile: path
-          offset: offset
-          length: length
-      ]
+    self heldHead isNil ifFalse: [^self flushHeldHead sendfile: path offset: offset length: length]
     total := length match: [
       n :: Integer -> n;
       _ -> Error signal: "sendfile: length must be an Integer byte count"
     ]
     opened := (Erlang file) open: path with: #(#raw, #binary)
-    opened isError
-      ifTrue: [
-        Error signal: ("Error opening file for sendfile: " ++ opened error printString)
-      ]
+    opened isError ifTrue: [
+      Error signal: ("Error opening file for sendfile: " ++ opened error printString)
+    ]
     fd := opened value
     [
       total =:= 0
         ifTrue: [self sendData: (Binary fromBytes: #()) end: true]
-        ifFalse: [
-          self
-            sendfileLoop: fd
-            offset: offset
-            length: total
-            sent: 0
-        ]
-    ] ensure: [(Erlang file) close: fd]
+        ifFalse: [self sendfileLoop: fd offset: offset length: total sent: 0]
+    ]
+      ensure: [
+        (Erlang file) close: fd
+      ]
     self withState: #localClosed
 
   /// Read and send the next piece; the last one carries END_STREAM.
-  sendfileLoop: fd :: Object offset: offset :: Integer length: total :: Integer sent: sent :: Integer -> HTTP2Stream =>
+  sendfileLoop: fd :: Object
+    offset: offset :: Integer
+    length: total :: Integer
+    sent: sent :: Integer -> HTTP2Stream =>
     sent >= total ifTrue: [^self]
     chunk := self sendfileChunkSize
     cap := chunk < 1 ifTrue: [1] ifFalse: [chunk]
     left := total - sent
     readSize := left < cap ifTrue: [left] ifFalse: [cap]
-    data := self
-      sendfileRead: fd
-      position: offset + sent
-      size: readSize
+    data := self sendfileRead: fd position: offset + sent size: readSize
     now := data size
     now =:= 0 ifTrue: [Error signal: "Error reading file for sendfile: eof"]
     ended := (sent + now) >= total
     _ := self sendData: data end: ended
     ended
       ifTrue: [self]
-      ifFalse: [
-        self
-          sendfileLoop: fd
-          offset: offset
-          length: total
-          sent: sent + now
-      ]
+      ifFalse: [self sendfileLoop: fd offset: offset length: total sent: sent + now]
 
   /// One pread; anything but data is an error.
   sendfileRead: fd :: Object position: position :: Integer size: size :: Integer -> Binary =>
-    read := (Erlang file)
-      pread: fd
-      with: position
-      with: size
+    read := (Erlang file) pread: fd with: position with: size
     read match: [
       r :: Result -> r isOk
         ifTrue: [
@@ -579,9 +533,7 @@ sealed typed Value subclass: HTTP2Stream
             _ -> Error signal: "Error reading file for sendfile: not a binary"
           ]
         ]
-        ifFalse: [
-          Error signal: ("Error reading file for sendfile: " ++ r error printString)
-        ];
+        ifFalse: [Error signal: ("Error reading file for sendfile: " ++ r error printString)];
       _ -> Error signal: "Error reading file for sendfile: eof"
     ]
 
@@ -597,9 +549,9 @@ sealed typed Value subclass: HTTP2Stream
     self heldHead isNil ifFalse: [^self flushHeldHead ensureCompleted]
     // Nothing left to drain: the request ended and its body was read.
     self requestEnded ifTrue: [^self]
-    [
-      self callConn: #h2Drain: args: #(self streamId)
-    ] on: Exception do: [:e :: Exception | self conn isAlive ifTrue: [e pass]]
+    [self callConn: #h2Drain: args: #(self streamId)]
+      on: Exception
+      do: [:e :: Exception | self conn isAlive ifTrue: [e pass]]
     self
 
   /// Whether this transport can upgrade to protocol.
@@ -608,9 +560,7 @@ sealed typed Value subclass: HTTP2Stream
   /// Answer an error status unless the handler already sent.
   sendOnError: error :: Exception -> HTTP2Stream =>
     [
-      status := (error isKindOf: HTTPError) ifTrue: [
-        HTTPError statusFor: error
-      ] ifFalse: [500]
+      status := (error isKindOf: HTTPError) ifTrue: [HTTPError statusFor: error] ifFalse: [500]
       self conn h2SendError: self streamId status: status
     ] on: Exception do: [:e :: Exception | nil]
     self

@@ -25,11 +25,7 @@ TestCase subclass: BuccaneerTelemetryTest
       measurements: #{#monotonic_time => 100}
       metadata: #{#plug => self plug}
 
-  stopNamed: suffix =>
-    (TelemetryCollector
-      events: #request
-      named: suffix
-      in: self tableName) first
+  stopNamed: suffix => (TelemetryCollector events: #request named: suffix in: self tableName) first
 
   testStartStop =>
     span := self startSpan
@@ -48,10 +44,7 @@ TestCase subclass: BuccaneerTelemetryTest
 
   testExceptionMapsErrorToExit =>
     span := self startSpan
-    _ := span
-      exceptionKind: #error
-      reason: "boom"
-      stacktrace: #()
+    _ := span exceptionKind: #error reason: "boom" stacktrace: #()
     metadata := (self stopNamed: #exception) at: 3
     self assert: (metadata at: #kind) equals: #exit
     self assert: (metadata at: #exception) equals: "boom"
@@ -60,12 +53,8 @@ TestCase subclass: BuccaneerTelemetryTest
 
   testExceptionKeepsThrow =>
     span := self startSpan
-    _ := span
-      exceptionKind: #throw
-      reason: "x"
-      stacktrace: #()
+    _ := span exceptionKind: #throw reason: "x" stacktrace: #()
     metadata := (self stopNamed: #exception) at: 3
     self assert: (metadata at: #kind) equals: #throw
 
-  testMonotonicTime =>
-    self assert: (BuccaneerTelemetry monotonicTime isKindOf: Integer)
+  testMonotonicTime => self assert: (BuccaneerTelemetry monotonicTime isKindOf: Integer)

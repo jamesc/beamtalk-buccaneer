@@ -104,7 +104,9 @@ TestCase subclass: H2FrameTest
   testWindowUpdateZeroIncrement =>
     buf := self bytes: #(0, 0, 4, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     got :: Tuple := H2Frame deserialize: buf maxFrameSize: 16384
-    self assert: (got at: 1) equals: {#error, 1, "Invalid WINDOW_UPDATE size increment (RFC9113§6.9)"}
+    self
+      assert: (got at: 1)
+      equals: {#error, 1, "Invalid WINDOW_UPDATE size increment (RFC9113§6.9)"}
 
   testGoaway =>
     buf := self bytes: #(0, 0, 8, 7, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2)
@@ -127,20 +129,28 @@ TestCase subclass: H2FrameTest
     self assert: (got at: 1) equals: {#error, 1, "PUSH_PROMISE frame received (RFC9113§8.4)"}
 
   testSerializeData =>
-    frame := ((H2Data new withStreamId: 123) withEndStream: false) withData: (self bytes: #(1, 2, 3))
+    frame := ((H2Data new withStreamId: 123) withEndStream: false)
+      withData: (self bytes: #(1, 2, 3))
     wire := H2Frame serialize: frame maxFrameSize: 16384
-    self assert: wire equals: ((self bytes: #(0, 0, 3, 0, 0, 0, 0, 0, 123)) concat: (self bytes: #(1, 2, 3)))
+    self
+      assert: wire
+      equals: ((self bytes: #(0, 0, 3, 0, 0, 0, 0, 0, 123)) concat: (self bytes: #(1, 2, 3)))
 
   testSerializeDataSplit =>
-    frame := ((H2Data new withStreamId: 123) withEndStream: false) withData: (self bytes: #(1, 2, 3))
+    frame := ((H2Data new withStreamId: 123) withEndStream: false)
+      withData: (self bytes: #(1, 2, 3))
     wire := H2Frame serialize: frame maxFrameSize: 2
-    expect := ((self bytes: #(0, 0, 2, 0, 0, 0, 0, 0, 123)) concat: (self bytes: #(1, 2))) concat: ((self bytes: #(0, 0, 1, 0, 0, 0, 0, 0, 123)) concat: (self bytes: #(3)))
+    expect := ((self bytes: #(0, 0, 2, 0, 0, 0, 0, 0, 123)) concat: (self bytes: #(1, 2)))
+      concat: ((self bytes: #(0, 0, 1, 0, 0, 0, 0, 0, 123)) concat: (self bytes: #(3)))
     self assert: wire equals: expect
 
   testSerializePing =>
     frame := (H2Ping new withAck: false) withPayload: (self bytes: #(1, 2, 3, 4, 5, 6, 7, 8))
     wire := H2Frame serialize: frame maxFrameSize: 16384
-    self assert: wire equals: ((self bytes: #(0, 0, 8, 6, 0, 0, 0, 0, 0)) concat: (self bytes: #(1, 2, 3, 4, 5, 6, 7, 8)))
+    self
+      assert: wire
+      equals: ((self bytes: #(0, 0, 8, 6, 0, 0, 0, 0, 0))
+        concat: (self bytes: #(1, 2, 3, 4, 5, 6, 7, 8)))
 
   testSerializeRoundTrip =>
     frame := ((H2WindowUpdate new withStreamId: 123) withSizeIncrement: 234)

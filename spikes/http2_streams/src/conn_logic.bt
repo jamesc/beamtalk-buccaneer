@@ -53,33 +53,27 @@ sealed typed Value subclass: ConnLogic
     self
 
   read: sid :: Integer replyTo: r :: SpikeReplyTo -> ConnLogic =>
-    (self.buffered includesKey: sid)
-      ifTrue: [
-        r reply: (self.buffered at: sid)
-        ^self withBuffered: (self.buffered removeKey: sid)
-      ]
+    (self.buffered includesKey: sid) ifTrue: [
+      r reply: (self.buffered at: sid)
+      ^self withBuffered: (self.buffered removeKey: sid)
+    ]
     self withReaders: (self.readers at: sid put: r)
 
   deliver: sid :: Integer data: bytes :: Binary -> ConnLogic =>
-    (self.readers includesKey: sid)
-      ifTrue: [
-        (self.readers at: sid) reply: bytes
-        ^self withReaders: (self.readers removeKey: sid)
-      ]
+    (self.readers includesKey: sid) ifTrue: [
+      (self.readers at: sid) reply: bytes
+      ^self withReaders: (self.readers removeKey: sid)
+    ]
     self withBuffered: (self.buffered at: sid put: bytes)
 
   send: sid :: Integer data: bytes :: Binary replyTo: r :: SpikeReplyTo -> ConnLogic =>
     n := (Erlang erlang byte_size: bytes)
-    (self.sends isEmpty and: [n <= self.window])
-      ifTrue: [
-        r reply: self.window - n
-        ^self withWindow: self.window - n
-      ]
+    (self.sends isEmpty and: [n <= self.window]) ifTrue: [
+      r reply: self.window - n
+      ^self withWindow: self.window - n
+    ]
     tag := Erlang erlang make_ref
-    Erlang erlang
-      send_after: self.sendTimeout
-      with: Erlang erlang self
-      with: {#expire, tag}
+    Erlang erlang send_after: self.sendTimeout with: Erlang erlang self with: {#expire, tag}
     self withSends: (self.sends add: {tag, sid, bytes, r})
 
   /// Release parked sends, oldest first, while the window has room.
@@ -87,36 +81,32 @@ sealed typed Value subclass: ConnLogic
     w := self.window + n
     blocked := false
     left := #()
-    self.sends
-      do: [:s |
-        size := (Erlang erlang byte_size: (s at: 3))
-        (blocked not and: [size <= w])
-          ifTrue: [
-            w := w - size
-            (s at: 4) reply: w
-          ]
-          ifFalse: [
-            blocked := true
-            left := left add: s
-          ]
-      ]
+    self.sends do: [:s |
+      size := (Erlang erlang byte_size: (s at: 3))
+      (blocked not and: [size <= w])
+        ifTrue: [
+          w := w - size
+          (s at: 4) reply: w
+        ]
+        ifFalse: [
+          blocked := true
+          left := left add: s
+        ]
+    ]
     (self withWindow: w) withSends: left
 
   /// A parked send outlived `sendTimeout`: answer it with an error.
   expire: tag :: Object -> ConnLogic =>
     left := #()
-    self.sends
-      do: [:s |
-        (s at: 1) =:= tag ifTrue: [
-          (s at: 4) replyError: self timeoutError
-        ] ifFalse: [left := left add: s]
-      ]
+    self.sends do: [:s |
+      (s at: 1) =:= tag
+        ifTrue: [(s at: 4) replyError: self timeoutError]
+        ifFalse: [left := left add: s]
+    ]
     self withSends: left
 
   timeoutError -> Exception =>
-    [
-      Error signal: "send_timeout: the connection window stayed full"
-    ] on: Error do: [:e | e]
+    [Error signal: "send_timeout: the connection window stayed full"] on: Error do: [:e | e]
 
   int: x :: Object -> Integer =>
     x match: [

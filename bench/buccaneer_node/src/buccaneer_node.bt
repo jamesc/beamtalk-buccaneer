@@ -13,13 +13,9 @@ sealed typed Object subclass: BuccaneerNode
   class start: options :: Dictionary -> ServerSupervisor =>
     opts := (options at: #handler put: SpikeHandler)
       at: #handlerOptions
-      put: (self
-        handlerOptions: [:ex |
-          ex
-            sendResp: 200
-            headers: #({"content-type", "text/plain"})
-            body: "hello world"
-        ])
+      put: (self handlerOptions: [:ex |
+        ex sendResp: 200 headers: #({"content-type", "text/plain"}) body: "hello world"
+      ])
     (Catalina start: opts) unwrap
 
   /// A method so the block's parameter type is inferred from this

@@ -26,16 +26,14 @@ sealed typed Value subclass: WebSocketConnection
 
   /// Run the WebSock init callback. Answers {connection, outcome}.
   init: socket :: Socket -> Tuple(WebSocketConnection, Object) =>
-    result := (self websockState respondsTo: #init) ifTrue: [
-      self websockState init
-    ] ifFalse: [WebSocketResult ok: self websockState]
+    result := (self websockState respondsTo: #init)
+      ifTrue: [self websockState init]
+      ifFalse: [WebSocketResult ok: self websockState]
     self handleContinuation: result socket: socket
 
   /// One parsed frame. Answers {connection, outcome}.
   handleFrame: frame :: Object socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
-    self fragmentFrame isNil ifTrue: [
-      ^self handleFirstFrame: frame socket: sock
-    ]
+    self fragmentFrame isNil ifTrue: [^self handleFirstFrame: frame socket: sock]
     self handleFragment: frame socket: sock
 
   /// One parsed frame outside a fragment: data frames run the
@@ -51,13 +49,9 @@ sealed typed Value subclass: WebSocketConnection
       t :: TextFrame -> t fin
         ifTrue: [
           t compressed ifTrue: [^conn doInflate: t socket: sock]
-          (conn validateText: t data)
-            ifFalse: [
-              ^conn
-                doError: 1007
-                reason: "Received non UTF-8 text frame (RFC6455§8.1)"
-                socket: sock
-            ]
+          (conn validateText: t data) ifFalse: [
+            ^conn doError: 1007 reason: "Received non UTF-8 text frame (RFC6455§8.1)" socket: sock
+          ]
           conn handleContinuation: (conn websockState handleIn: {#text, t data}) socket: sock
         ]
         ifFalse: [conn beginFragment: t data: t data];
@@ -74,7 +68,10 @@ sealed typed Value subclass: WebSocketConnection
   /// chunk, frame and size move together (a half-built fragment
   /// state silently drops the opening payload).
   beginFragment: frame :: Object data: data :: Binary -> Tuple(WebSocketConnection, Object) =>
-    {((self withFragmentChunks: #(data)) withFragmentFrame: frame) withFragmentSize: data size, #continue}
+    {
+      ((self withFragmentChunks: #(data)) withFragmentFrame: frame) withFragmentSize: data size,
+      #continue
+    }
 
   /// One parsed frame inside a fragment: continuations
   /// accumulate (checked against the size budget) or assemble, data
@@ -85,22 +82,18 @@ sealed typed Value subclass: WebSocketConnection
       c :: ContinuationFrame -> c fin
         ifTrue: [^conn assembleFrame: c socket: sock]
         ifFalse: [
-          c data size =:= 0
-            ifTrue: [
-              ^conn
-                doError: 1008
-                reason: "Received zero byte non-fin continuation frame"
-                socket: sock
-            ]
+          c data size =:= 0 ifTrue: [
+            ^conn doError: 1008 reason: "Received zero byte non-fin continuation frame" socket: sock
+          ]
           size := conn fragmentSize + c data size
-          (conn oversizeMessage: size)
-            ifTrue: [
-              ^conn
-                doError: 1009
-                reason: "Received oversize fragmented message"
-                socket: sock
-            ]
-          {(conn withFragmentChunks: (conn fragmentChunks addFirst: c data)) withFragmentSize: size, #continue}
+          (conn oversizeMessage: size) ifTrue: [
+            ^conn doError: 1009 reason: "Received oversize fragmented message" socket: sock
+          ]
+          {
+            (conn withFragmentChunks: (conn fragmentChunks addFirst: c data))
+              withFragmentSize: size,
+            #continue
+          }
         ];
       t :: TextFrame -> conn
         doError: 1002
@@ -115,15 +108,12 @@ sealed typed Value subclass: WebSocketConnection
 
   /// Reassemble the final continuation into the opening frame and
   /// handle it as one message (Bandit's fin-continuation clause).
-  assembleFrame: frame :: ContinuationFrame socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+  assembleFrame: frame :: ContinuationFrame
+    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     size := self fragmentSize + frame data size
-    (self oversizeMessage: size)
-      ifTrue: [
-        ^self
-          doError: 1009
-          reason: "Received oversize fragmented message"
-          socket: sock
-      ]
+    (self oversizeMessage: size) ifTrue: [
+      ^self doError: 1009 reason: "Received oversize fragmented message" socket: sock
+    ]
     data := Binary fromIolist: ((self fragmentChunks addFirst: frame data) reversed)
     first := self fragmentFrame match: [
       t :: TextFrame -> (t withFin: true) withData: data;
@@ -133,54 +123,41 @@ sealed typed Value subclass: WebSocketConnection
     cleared handleFrame: first socket: sock
 
   /// A control frame in either fragment state.
-  handleControlFrame: frame :: Object socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+  handleControlFrame: frame :: Object
+    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     frame match: [
       c :: ConnectionCloseFrame -> self handleRemoteClose: c socket: sock;
-      p :: PingFrame -> self
-        handlePing: p data
-        socket: sock
-        opcode: #ping;
-      p :: PongFrame -> self
-        handlePing: p data
-        socket: sock
-        opcode: #pong
+      p :: PingFrame -> self handlePing: p data socket: sock opcode: #ping;
+      p :: PongFrame -> self handlePing: p data socket: sock opcode: #pong
     ]
 
   /// The peer went away: answer our close and end with #close (RFC6455§7.4.1-2).
   /// A close with no status code is answered 1000: Bandit's guard
   /// `code > 2999` holds for `nil` (Erlang term order puts atoms
   /// above numbers), and RFC6455§7.1.5 treats it as 1005, a normal close.
-  handleRemoteClose: frame :: ConnectionCloseFrame socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+  handleRemoteClose: frame :: ConnectionCloseFrame
+    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     code := frame code
     reply := code match: [
-      n :: Integer -> ((n between: 1000 and: 1003) or: [
-        (n between: 1007 and: 1011) or: [n > 2999]
-      ]) ifTrue: [1000] ifFalse: [1002];
+      n :: Integer -> ((n between: 1000 and: 1003) or: [(n between: 1007 and: 1011) or: [n > 2999]])
+        ifTrue: [1000]
+        ifFalse: [1002];
       _ -> 1000
     ]
-    {conn, _} := self
-      doStop: reply
-      detail: ""
-      reason: #remote
-      socket: sock
+    {conn, _} := self doStop: reply detail: "" reason: #remote socket: sock
     {conn withConnState: #closed, #close}
 
   /// Answer a ping with a pong, then the optional handleControl:.
-  handlePing: data :: Binary socket: sock :: Socket opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
-    conn := opcode =:= #ping ifTrue: [
-      self withMetrics: (self sendMetrics: #pong data: data)
-    ] ifFalse: [self]
-    opcode =:= #ping
-      ifTrue: [
-        WebSocketSocket
-          sendFrame: sock
-          type: #pong
-          data: data
-          compressed: false
-      ]
-    (conn websockState respondsTo: #handleControl:) ifFalse: [
-      ^{conn, #continue}
+  handlePing: data :: Binary
+    socket: sock :: Socket
+    opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
+    conn := opcode =:= #ping
+      ifTrue: [self withMetrics: (self sendMetrics: #pong data: data)]
+      ifFalse: [self]
+    opcode =:= #ping ifTrue: [
+      WebSocketSocket sendFrame: sock type: #pong data: data compressed: false
     ]
+    (conn websockState respondsTo: #handleControl:) ifFalse: [^{conn, #continue}]
     conn handleContinuation: (conn websockState handleControl: {opcode, data}) socket: sock
 
   /// Fragment reassembly guard (Bandit's oversize_message?/2).
@@ -201,84 +178,58 @@ sealed typed Value subclass: WebSocketConnection
   /// The peer closed or Catalina is tearing down: 1006, as Bandit's
   /// handle_close does.
   handleClose: socket :: Socket -> Tuple(WebSocketConnection, Object) =>
-    self
-      doError: 1006
-      reason: #closed
-      socket: socket
+    self doError: 1006 reason: #closed socket: socket
 
   /// The server is shutting down: a clean 1000, as handle_shutdown.
   handleShutdown: socket :: Socket -> Tuple(WebSocketConnection, Object) =>
-    self
-      doStop: 1000
-      detail: ""
-      reason: #shutdown
-      socket: socket
+    self doStop: 1000 detail: "" reason: #shutdown socket: socket
 
   /// A socket error or a raised error: 1011, as handle_error does.
   handleError: reason :: Object socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     reason match: [
-      {#deserializing, #max_frame_size_exceeded} -> self
-        doError: 1009
-        reason: reason
-        socket: sock;
-      {#deserializing, _r} -> self
-        doError: 1002
-        reason: reason
-        socket: sock;
-      _ -> self
-        doError: 1011
-        reason: reason
-        socket: sock
+      {#deserializing, #max_frame_size_exceeded} -> self doError: 1009 reason: reason socket: sock;
+      {#deserializing, _r} -> self doError: 1002 reason: reason socket: sock;
+      _ -> self doError: 1011 reason: reason socket: sock
     ]
 
   /// The read timeout expired: 1002, as handle_timeout does.
   handleTimeout: socket :: Socket -> Tuple(WebSocketConnection, Object) =>
-    self
-      doError: 1002
-      reason: #timeout
-      socket: socket
+    self doError: 1002 reason: #timeout socket: socket
 
   /// Fold a WebSock answer back into the connection, sending frames
   /// and stopping as directed (Bandit's handle_continuation).
-  handleContinuation: result :: WebSocketResult socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+  handleContinuation: result :: WebSocketResult
+    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     conn := self withWebsockState: result state
     result kind match: [
       #ok -> {conn, #continue};
       #push -> conn doDeflate: result frames socket: sock;
       #reply -> conn doDeflate: result frames socket: sock;
       #stop -> (conn doSendAll: result frames socket: sock) match: [
-        {stopped, #continue} -> stopped
-          doStop: result code
-          detail: result detail
-          reason: #normal
-          socket: sock;
+        {
+          stopped,
+          #continue
+        } -> stopped doStop: result code detail: result detail reason: #normal socket: sock;
         other -> other
       ];
       _ -> (conn doSendAll: result frames socket: sock) match: [
-        {stopped, #continue} -> stopped
-          doError: result code
-          reason: result reason
-          socket: sock;
+        {stopped, #continue} -> stopped doError: result code reason: result reason socket: sock;
         other -> other
       ]
     ]
 
   /// Send zero or more frames, stopping at the first failure.
   doSendAll: frames :: List socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
-    self
-      doSend: frames
-      at: 1
-      socket: sock
+    self doSend: frames at: 1 socket: sock
 
   /// Send `frames` from index `i`, stopping at the first failure.
-  doSend: frames :: List at: i :: Integer socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+  doSend: frames :: List
+    at: i :: Integer
+    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     i > frames size ifTrue: [^{self, #continue}]
     {next, outcome} := self doDeflateOne: (frames at: i) socket: sock
     outcome =:= #continue ifFalse: [^{next, outcome}]
-    next
-      doSend: frames
-      at: i + 1
-      socket: sock
+    next doSend: frames at: i + 1 socket: sock
 
   /// Send the frames of one push or reply. Answers {connection, #continue}
   /// or the error outcome (Bandit's do_deflate).
@@ -289,117 +240,94 @@ sealed typed Value subclass: WebSocketConnection
   /// serializing control frames as-is.
   doDeflateOne: frame :: Tuple socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     {opcode, data} := frame
-    bytes := (data isKindOf: List) ifTrue: [
-      Binary fromIolist: data
-    ] ifFalse: [data]
+    bytes := (data isKindOf: List) ifTrue: [Binary fromIolist: data] ifFalse: [data]
     opcode match: [
-      #text -> self
-        sendText: bytes
-        socket: sock
-        opcode: #text;
-      #binary -> self
-        sendText: bytes
-        socket: sock
-        opcode: #binary;
-      _ -> self
-        sendControl: bytes
-        socket: sock
-        opcode: opcode
+      #text -> self sendText: bytes socket: sock opcode: #text;
+      #binary -> self sendText: bytes socket: sock opcode: #binary;
+      _ -> self sendControl: bytes socket: sock opcode: opcode
     ]
 
   /// Send a data frame, deflated when compression is negotiated.
-  sendText: bytes :: Binary socket: sock :: Socket opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
-    (PermessageDeflate deflate: bytes with: self compress) match: [ok :: Result -> ok isError
-      ifTrue: [
-        ok error =:= #no_compress
-          ifTrue: [
-            ^self
-              sendUncompressed: bytes
-              socket: sock
-              opcode: opcode
+  sendText: bytes :: Binary
+    socket: sock :: Socket
+    opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
+    (PermessageDeflate deflate: bytes with: self compress) match: [
+      ok :: Result -> ok isError
+        ifTrue: [
+          ok error =:= #no_compress ifTrue: [
+            ^self sendUncompressed: bytes socket: sock opcode: opcode
           ]
-        ^self
-          doError: 1007
-          reason: ("Deflation error: " ++ ok error printString)
-          socket: sock
-      ]
-      ifFalse: [
-        WebSocketSocket
-          sendFrame: sock
-          type: opcode
-          data: ok value
-          compressed: true
-        {self withMetrics: (self sendMetrics: opcode data: ok value), #continue}
-      ]]
+          ^self doError: 1007 reason: ("Deflation error: " ++ ok error printString) socket: sock
+        ]
+        ifFalse: [
+          WebSocketSocket sendFrame: sock type: opcode data: ok value compressed: true
+          {self withMetrics: (self sendMetrics: opcode data: ok value), #continue}
+        ]
+    ]
 
   /// Send a data frame uncompressed.
-  sendUncompressed: bytes :: Binary socket: sock :: Socket opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
-    WebSocketSocket
-      sendFrame: sock
-      type: opcode
-      data: bytes
-      compressed: false
+  sendUncompressed: bytes :: Binary
+    socket: sock :: Socket
+    opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
+    WebSocketSocket sendFrame: sock type: opcode data: bytes compressed: false
     conn := self
     {conn withMetrics: (conn sendMetrics: opcode data: bytes), #continue}
 
   /// Send a control frame (never compressed).
-  sendControl: bytes :: Binary socket: sock :: Socket opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
-    WebSocketSocket
-      sendFrame: sock
-      type: opcode
-      data: bytes
-      compressed: false
+  sendControl: bytes :: Binary
+    socket: sock :: Socket
+    opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
+    WebSocketSocket sendFrame: sock type: opcode data: bytes compressed: false
     conn := self
     {conn withMetrics: (conn sendMetrics: opcode data: bytes), #continue}
 
   /// Inflate one compressed frame, then handle it uncompressed
   /// (Bandit's do_inflate).
-  doInflate: frame :: TextFrame | BinaryFrame socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
-    (PermessageDeflate inflate: frame data with: self compress) match: [ok :: Result -> ok isError
-      ifTrue: [
-        ok error match: [
-          #no_compress -> self
-            doError: 1002
-            reason: "Received unexpected compressed frame (RFC6455§5.2)"
-            socket: sock;
-          #too_much_inflation -> self
-            doError: 1009
-            reason: "Received compressed frame inflating too much"
-            socket: sock;
-          _ -> self
-            doError: 1007
-            reason: "Inflation error"
-            socket: sock
+  doInflate: frame :: TextFrame | BinaryFrame
+    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+    (PermessageDeflate inflate: frame data with: self compress) match: [
+      ok :: Result -> ok isError
+        ifTrue: [
+          ok error match: [
+            #no_compress -> self
+              doError: 1002
+              reason: "Received unexpected compressed frame (RFC6455§5.2)"
+              socket: sock;
+            #too_much_inflation -> self
+              doError: 1009
+              reason: "Received compressed frame inflating too much"
+              socket: sock;
+            _ -> self doError: 1007 reason: "Inflation error" socket: sock
+          ]
         ]
-      ]
-      ifFalse: [
-        plain := frame match: [
-          t :: TextFrame -> (t withCompressed: false) withData: ok value;
-          b :: BinaryFrame -> (b withCompressed: false) withData: ok value
+        ifFalse: [
+          plain := frame match: [
+            t :: TextFrame -> (t withCompressed: false) withData: ok value;
+            b :: BinaryFrame -> (b withCompressed: false) withData: ok value
+          ]
+          self handleFrame: plain socket: sock
         ]
-        self handleFrame: plain socket: sock
-      ]]
+    ]
 
   /// A clean stop: terminate, close, stop the span (Bandit's do_stop).
   /// Only acts in #open; every later teardown is a no-op. A raising
   /// terminate: is logged and the teardown continues (Bandit would
   /// crash here; losing the close frame over a handler bug is worse).
-  doStop: code :: Integer detail: detail :: String reason: treason :: Object socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+  doStop: code :: Integer
+    detail: detail :: String
+    reason: treason :: Object
+    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     self connState =:= #open ifFalse: [^{self, #continue}]
-    (self websockState respondsTo: #terminate:)
-      ifTrue: [
-        [self websockState terminate: treason]
-          on: Error
-          do: [:e |
-            Logger error: "terminate: raised; continuing teardown" metadata: #{
-              #domain => #(#buccaneer)
-            }
-          ]
-      ]
-    WebSocketSocket
-      close: sock
-      code: code
-      reason: detail
+    (self websockState respondsTo: #terminate:) ifTrue: [
+      [self websockState terminate: treason]
+        on: Error
+        do: [:e |
+          Logger
+            error: "terminate: raised; continuing teardown"
+            metadata: #{#domain => #(#buccaneer)}
+        ]
+    ]
+    WebSocketSocket close: sock code: code reason: detail
     PermessageDeflate close: self compress
     self stopSpan: nil
     {(((self withConnState: #closing) withCompress: nil) withMetrics: Dictionary new), #continue}
@@ -408,40 +336,40 @@ sealed typed Value subclass: WebSocketConnection
   /// log, stop the span with the error (Bandit's do_error). Only acts
   /// in #open; every later teardown is a no-op. A raising terminate:
   /// is logged and the teardown continues, as in doStop:.
-  doError: code :: Integer reason: reason :: Object socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+  doError: code :: Integer
+    reason: reason :: Object
+    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     self connState =:= #open ifFalse: [^{self, {#error, reason}}]
-    (self websockState respondsTo: #terminate:)
-      ifTrue: [
-        [
-          self websockState terminate: (reason =:= #timeout ifTrue: [
-            #timeout
-          ] ifFalse: [{#error, reason}])
-        ]
-          on: Error
-          do: [:e |
-            Logger error: "terminate: raised; continuing teardown" metadata: #{
-              #domain => #(#buccaneer)
-            }
-          ]
+    (self websockState respondsTo: #terminate:) ifTrue: [
+      [
+        self websockState
+          terminate: (reason =:= #timeout ifTrue: [#timeout] ifFalse: [{#error, reason}])
       ]
+        on: Error
+        do: [:e |
+          Logger
+            error: "terminate: raised; continuing teardown"
+            metadata: #{#domain => #(#buccaneer)}
+        ]
+    ]
     WebSocketSocket close: sock code: code
     PermessageDeflate close: self compress
-    self logErrors
-      ifTrue: [
-        Logger error: ("(stop) " ++ reason printString) metadata: #{
-          #domain => #(#buccaneer)
-        }
-      ]
+    self logErrors ifTrue: [
+      Logger error: ("(stop) " ++ reason printString) metadata: #{#domain => #(#buccaneer)}
+    ]
     self stopSpan: reason
-    {(((self withConnState: #closed) withCompress: nil) withMetrics: Dictionary new), {#error, reason}}
+    {
+      (((self withConnState: #closed) withCompress: nil) withMetrics: Dictionary new),
+      {#error, reason}
+    }
 
   /// Stop the telemetry span with the accumulated metrics, tagging
   /// the error unless the stop is clean (nil reason).
   stopSpan: reason :: Object -> WebSocketConnection =>
     self span isNil ifTrue: [^self]
-    reason isNil ifTrue: [
-      self span stopWith: self metrics metadata: #{}
-    ] ifFalse: [self span stopWith: self metrics metadata: #{#error => reason}]
+    reason isNil
+      ifTrue: [self span stopWith: self metrics metadata: #{}]
+      ifFalse: [self span stopWith: self metrics metadata: #{#error => reason}]
     self
 
   /// Frame metrics, as Bandit's recv_metrics (counts and byte sizes).
@@ -450,24 +378,15 @@ sealed typed Value subclass: WebSocketConnection
       t :: TextFrame -> self
         bump: #recv_text_frame_count
         by: 1
-        metrics: (self
-          bump: #recv_text_frame_bytes
-          by: t data size
-          metrics: self metrics);
+        metrics: (self bump: #recv_text_frame_bytes by: t data size metrics: self metrics);
       b :: BinaryFrame -> self
         bump: #recv_binary_frame_count
         by: 1
-        metrics: (self
-          bump: #recv_binary_frame_bytes
-          by: b data size
-          metrics: self metrics);
+        metrics: (self bump: #recv_binary_frame_bytes by: b data size metrics: self metrics);
       c :: ContinuationFrame -> self
         bump: #recv_continuation_frame_count
         by: 1
-        metrics: (self
-          bump: #recv_continuation_frame_bytes
-          by: c data size
-          metrics: self metrics);
+        metrics: (self bump: #recv_continuation_frame_bytes by: c data size metrics: self metrics);
       c :: ConnectionCloseFrame -> self
         bump: #recv_connection_close_frame_count
         by: 1
@@ -478,17 +397,11 @@ sealed typed Value subclass: WebSocketConnection
       p :: PingFrame -> self
         bump: #recv_ping_frame_count
         by: 1
-        metrics: (self
-          bump: #recv_ping_frame_bytes
-          by: p data size
-          metrics: self metrics);
+        metrics: (self bump: #recv_ping_frame_bytes by: p data size metrics: self metrics);
       p :: PongFrame -> self
         bump: #recv_pong_frame_count
         by: 1
-        metrics: (self
-          bump: #recv_pong_frame_bytes
-          by: p data size
-          metrics: self metrics)
+        metrics: (self bump: #recv_pong_frame_bytes by: p data size metrics: self metrics)
     ]
 
   /// Sent-frame metrics for one frame, as Bandit's send_metrics.
@@ -497,31 +410,19 @@ sealed typed Value subclass: WebSocketConnection
       #text -> self
         bump: #send_text_frame_count
         by: 1
-        metrics: (self
-          bump: #send_text_frame_bytes
-          by: bytes size
-          metrics: self metrics);
+        metrics: (self bump: #send_text_frame_bytes by: bytes size metrics: self metrics);
       #binary -> self
         bump: #send_binary_frame_count
         by: 1
-        metrics: (self
-          bump: #send_binary_frame_bytes
-          by: bytes size
-          metrics: self metrics);
+        metrics: (self bump: #send_binary_frame_bytes by: bytes size metrics: self metrics);
       #ping -> self
         bump: #send_ping_frame_count
         by: 1
-        metrics: (self
-          bump: #send_ping_frame_bytes
-          by: bytes size
-          metrics: self metrics);
+        metrics: (self bump: #send_ping_frame_bytes by: bytes size metrics: self metrics);
       _ -> self
         bump: #send_pong_frame_count
         by: 1
-        metrics: (self
-          bump: #send_pong_frame_bytes
-          by: bytes size
-          metrics: self metrics)
+        metrics: (self bump: #send_pong_frame_bytes by: bytes size metrics: self metrics)
     ]
 
   /// `metrics` with `key` incremented by `n`.

@@ -10,15 +10,16 @@ sealed typed Object subclass: TelemetryCollector
 
   /// Every event Buccaneer emits.
   class events -> List(List(Symbol)) =>
-    #(#(#buccaneer, #request, #start), #(#buccaneer, #request, #stop), #(#buccaneer, #request, #exception))
+    #(
+      #(#buccaneer, #request, #start),
+      #(#buccaneer, #request, #stop),
+      #(#buccaneer, #request, #exception)
+    )
 
   /// Record the events whose metadata names `plug` in the table `name`
   /// (whose name is also the handler id).
   class attachAll: plug :: Object table: name :: Symbol -> Nil =>
-    self
-      attach: plug
-      table: name
-      events: self events
+    self attach: plug table: name events: self events
 
   /// Record the websocket span events whose metadata names `plug`.
   class attachWebsocket: plug :: Object table: name :: Symbol -> Nil =>
@@ -32,21 +33,19 @@ sealed typed Object subclass: TelemetryCollector
       attach: name
       toAll: spans
       do: [:event :measurements :metadata |
-        (metadata at: #plug ifAbsent: [nil]) =:= plug
-          ifTrue: [
-            table := Ets named: name
-            table at: #events put: ((table at: #events ifAbsent: [
-              #()
-            ]) add: {event, measurements, metadata})
-          ]
+        (metadata at: #plug ifAbsent: [nil]) =:= plug ifTrue: [
+          table := Ets named: name
+          table
+            at: #events
+            put: ((table at: #events ifAbsent: [#()]) add: {event, measurements, metadata})
+        ]
       ]) unwrap
     nil
 
   class detach: name :: Symbol -> Nil => Telemetry detach: name
 
   /// The events recorded so far.
-  class eventsIn: name :: Symbol -> List(Tuple) =>
-    (Ets named: name) at: #events ifAbsent: [#()]
+  class eventsIn: name :: Symbol -> List(Tuple) => (Ets named: name) at: #events ifAbsent: [#()]
 
   /// The recorded events named `span` `suffix`.
   class events: span :: Symbol named: suffix :: Symbol in: name :: Symbol -> List(Tuple) =>
@@ -57,15 +56,6 @@ sealed typed Object subclass: TelemetryCollector
   /// Wait up to three seconds for a `span` `suffix` event; answer the
   /// first one's `{event, measurements, metadata}`, or nil.
   class await: span :: Symbol named: suffix :: Symbol in: name :: Symbol -> Tuple | Nil =>
-    300
-      timesRepeat: [
-        (self
-          events: span
-          named: suffix
-          in: name) isEmpty ifTrue: [Timer sleep: 10]
-      ]
-    found := self
-      events: span
-      named: suffix
-      in: name
+    300 timesRepeat: [(self events: span named: suffix in: name) isEmpty ifTrue: [Timer sleep: 10]]
+    found := self events: span named: suffix in: name
     found isEmpty ifTrue: [nil] ifFalse: [found first]

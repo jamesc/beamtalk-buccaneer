@@ -22,10 +22,8 @@ TestCase subclass: LoggingTest
 
   testRaiseLogsShortBanner =>
     path := LogCapture attach: self tableName
-    srv := (Buccaneer start: #{
-      #port => 0,
-      #handler => [:ex | Error signal: "boom-log-short-1"]
-    }) unwrap
+    srv := (Buccaneer
+      start: #{#port => 0, #handler => [:ex | Error signal: "boom-log-short-1"]}) unwrap
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
     resp := Loopback responseOn: client body: 0
@@ -50,14 +48,13 @@ TestCase subclass: LoggingTest
         #http => #{#logProtocolErrors => #verbose},
         #handler => [:ex |
           raw := (ex readAll: 8000000) value
-          ex
-            sendResp: 200
-            headers: #()
-            body: raw asStringUnchecked
+          ex sendResp: 200 headers: #() body: raw asStringUnchecked
         ]
       }) unwrap
     client := self connect: (self portOf: srv)
-    (Erlang gen_tcp) send: client with: "POST / HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\nZZZ\r\n0\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "POST / HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\nZZZ\r\n0\r\n\r\n"
     resp := Loopback responseOn: client body: 0
     (Erlang gen_tcp) close: client
     self assert: (resp startsWith: "HTTP/1.1 400 Bad Request\r\n")
@@ -69,12 +66,7 @@ TestCase subclass: LoggingTest
   testShortProtocolError =>
     path := LogCapture attach: self tableName
     srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
-          ex
-            sendResp: 200
-            headers: #()
-            body: "hi"
-        ]}) unwrap
+      start: #{#port => 0, #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]}) unwrap
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: "GARBAGE\r\n\r\n"
     resp := Loopback responseOn: client body: 0
@@ -86,15 +78,11 @@ TestCase subclass: LoggingTest
     // Short means this error's own entry has no stacktrace. The capture is
     // shared with every class running in parallel (a NotSentError from an
     // h2 test also carries a Pipeline stack), so look at this entry only.
-    stacked := content lines
-      select: [:l |
-        (l includesSubstring: "Request line HTTP error")
-          and: [
-            (l includesSubstring: "Pipeline class>>") or: [
-              l includesSubstring: "Pipeline>>"
-            ]
-          ]
+    stacked := content lines select: [:l |
+      (l includesSubstring: "Request line HTTP error") and: [
+        (l includesSubstring: "Pipeline class>>") or: [l includesSubstring: "Pipeline>>"]
       ]
+    ]
     self assert: stacked isEmpty
     self assert: (srv stop: 5000) isOk
 
@@ -104,12 +92,7 @@ TestCase subclass: LoggingTest
       start: #{
         #port => 0,
         #http => #{#logProtocolErrors => false},
-        #handler => [:ex |
-          ex
-            sendResp: 200
-            headers: #()
-            body: "hi"
-        ]
+        #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]
       }) unwrap
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: "GARBAGE-zz-nolog-4\r\n\r\n"
@@ -127,7 +110,9 @@ TestCase subclass: LoggingTest
   /// Quieter than the 3s await: absence must out-wait a real log line.
   closeMidBody: port =>
     doomed := self connect: port
-    (Erlang gen_tcp) send: doomed with: "POST /up HTTP/1.1\r\nhost: x\r\ncontent-length: 100\r\n\r\npart"
+    (Erlang gen_tcp)
+      send: doomed
+      with: "POST /up HTTP/1.1\r\nhost: x\r\ncontent-length: 100\r\n\r\npart"
     (Erlang gen_tcp) close: doomed
 
   /// The line THIS server writes for a client closure: HTTP/1 signals
@@ -150,24 +135,18 @@ TestCase subclass: LoggingTest
   /// TransportError of another reason must not end the wait early).
   awaitClosure: path =>
     content := ""
-    60
-      timesRepeat: [
-        read := File readAll: path
-        content := read isError ifTrue: [""] ifFalse: [read value]
-        (self closureLogged: content) ifTrue: [^content]
-        Timer sleep: 50
-      ]
+    60 timesRepeat: [
+      read := File readAll: path
+      content := read isError ifTrue: [""] ifFalse: [read value]
+      (self closureLogged: content) ifTrue: [^content]
+      Timer sleep: 50
+    ]
     content
 
   testClientClosureSilentByDefault =>
     path := LogCapture attach: self tableName
     srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
-          ex
-            sendResp: 200
-            headers: #()
-            body: "hi"
-        ]}) unwrap
+      start: #{#port => 0, #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]}) unwrap
     self closeMidBody: (self portOf: srv)
     Timer sleep: 3500
     LogCapture detach: self tableName
@@ -181,12 +160,7 @@ TestCase subclass: LoggingTest
       start: #{
         #port => 0,
         #http => #{#logClientClosures => #short},
-        #handler => [:ex |
-          ex
-            sendResp: 200
-            headers: #()
-            body: "hi"
-        ]
+        #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]
       }) unwrap
     self closeMidBody: (self portOf: srv)
     content := self awaitClosure: path

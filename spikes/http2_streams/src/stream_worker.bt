@@ -26,9 +26,7 @@ typed Actor subclass: StreamWorker
     r := self.recorder
     c isNil ifTrue: [^nil]
     r isNil ifTrue: [^nil]
-    answer := [
-      self call: c
-    ] on: Exception do: [:e | {#error, e kind, e message}]
+    answer := [self call: c] on: Exception do: [:e | {#error, e kind, e message}]
     r record: self.sid value: answer
     nil
 
@@ -40,8 +38,11 @@ typed Actor subclass: StreamWorker
   call: c :: DeferredConn within: ms :: Integer -> Object =>
     proxy := c withTimeout: ms
     answer := [
-      self.mode =:= #send ifTrue: [
-        proxy sendData: self.sid data: self.data
-      ] ifFalse: [proxy readData: self.sid]
-    ] ensure: [proxy stop]
+      self.mode =:= #send
+        ifTrue: [proxy sendData: self.sid data: self.data]
+        ifFalse: [proxy readData: self.sid]
+    ]
+      ensure: [
+        proxy stop
+      ]
     answer

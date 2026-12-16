@@ -11,8 +11,7 @@ TestCase subclass: HTTP1SocketTest
 
   socketWith: bytes => HTTP1Socket new withBuffer: bytes
 
-  socketWith: bytes opts: opts =>
-    (HTTP1Socket new withBuffer: bytes) withOpts: opts
+  socketWith: bytes opts: opts => (HTTP1Socket new withBuffer: bytes) withOpts: opts
 
   assertRaises: block message: expected =>
     caught := false
@@ -49,8 +48,7 @@ TestCase subclass: HTTP1SocketTest
   /// test. Close with closeLoopback:.
   loopbackPair -> Tuple => self loopbackPairWithReadTimeout: 60000
 
-  loopbackPairWithReadTimeout: ms :: Integer -> Tuple =>
-    Loopback pairWithReadTimeout: ms
+  loopbackPairWithReadTimeout: ms :: Integer -> Tuple => Loopback pairWithReadTimeout: ms
 
   closeLoopback: pair => Loopback close: pair
 
@@ -107,9 +105,9 @@ TestCase subclass: HTTP1SocketTest
 
   testUnsupportedTarget =>
     req := "GET * HTTP/1.1" ++ self nl ++ self nl
-    self assertRaises: [
-      (self socketWith: req) readHeaders
-    ] message: "Unsupported request target (RFC9112§3.2)"
+    self
+      assertRaises: [(self socketWith: req) readHeaders]
+      message: "Unsupported request target (RFC9112§3.2)"
 
   testIgnoresLeadingCRLF =>
     req := self nl ++ self nl ++ "GET / HTTP/1.1" ++ self nl ++ self nl
@@ -118,47 +116,40 @@ TestCase subclass: HTTP1SocketTest
 
   testBadRequestLine =>
     req := "NOT HTTP" ++ self nl ++ self nl
-    self assertRaises: [
-      (self socketWith: req) readHeaders
-    ] message: "Unsupported request target (RFC9112§3.2)"
+    self
+      assertRaises: [(self socketWith: req) readHeaders]
+      message: "Unsupported request target (RFC9112§3.2)"
 
   // BT-4172: the boundary conversion keeps rejecting garbage tokens.
   testGarbageMethodStillRejected =>
-    req := ((Binary fromBytes: #(71, 69, 84, 255)) concat: " / HTTP/1.1") concat: (self nl ++ self nl)
-    self assertRaisesStarting: [
-      (self socketWith: req) readHeaders
-    ] message: "Request line HTTP error"
+    req := ((Binary fromBytes: #(71, 69, 84, 255)) concat: " / HTTP/1.1")
+      concat: (self nl ++ self nl)
+    self
+      assertRaisesStarting: [(self socketWith: req) readHeaders]
+      message: "Request line HTTP error"
 
   testGarbageHeaderNameStillRejected =>
     head := "GET / HTTP/1.1" ++ self nl ++ "x-a"
     req := (head concat: (Binary fromBytes: #(255))) concat: (": 1" ++ self nl ++ self nl)
-    self assertRaisesStarting: [
-      (self socketWith: req) readHeaders
-    ] message: "Header read HTTP error"
+    self
+      assertRaisesStarting: [(self socketWith: req) readHeaders]
+      message: "Header read HTTP error"
 
   testUriTooLong =>
     req := "GET /a-very-long-path HTTP/1.1" ++ self nl ++ self nl
-    sock := self socketWith: req opts: #{
-      #http1 => #{#maxRequestLineLength => 10}
-    }
+    sock := self socketWith: req opts: #{#http1 => #{#maxRequestLineLength => 10}}
     self assertRaises: [sock readHeaders] message: "Request URI is too long"
     self
       assertRaisesStatus: [
-        (self socketWith: req opts: #{
-          #http1 => #{#maxRequestLineLength => 10}
-        }) readHeaders
+        (self socketWith: req opts: #{#http1 => #{#maxRequestLineLength => 10}}) readHeaders
       ]
       status: 414
 
   testBadVersion =>
     v2 := "GET / HTTP/2.0" ++ self nl ++ self nl
-    self assertRaisesStarting: [
-      (self socketWith: v2) readHeaders
-    ] message: "Invalid HTTP version"
+    self assertRaisesStarting: [(self socketWith: v2) readHeaders] message: "Invalid HTTP version"
     v12 := "GET / HTTP/1.2" ++ self nl ++ self nl
-    self assertRaisesStarting: [
-      (self socketWith: v12) readHeaders
-    ] message: "Invalid HTTP version"
+    self assertRaisesStarting: [(self socketWith: v12) readHeaders] message: "Invalid HTTP version"
 
   testTooManyHeaders =>
     req := "GET / HTTP/1.1"
@@ -171,47 +162,32 @@ TestCase subclass: HTTP1SocketTest
       ++ self nl
       ++ self nl
     opts := #{#http1 => #{#maxHeaderCount => 2}}
-    self assertRaises: [
-      (self socketWith: req opts: opts) readHeaders
-    ] message: "Too many headers"
-    self assertRaisesStatus: [
-      (self socketWith: req opts: opts) readHeaders
-    ] status: 431
+    self assertRaises: [(self socketWith: req opts: opts) readHeaders] message: "Too many headers"
+    self assertRaisesStatus: [(self socketWith: req opts: opts) readHeaders] status: 431
 
   testHeaderTooLong =>
     req := "GET / HTTP/1.1" ++ self nl ++ "x-long-header: abcdefgh" ++ self nl ++ self nl
     self
       assertRaises: [
-        (self socketWith: req opts: #{
-          #http1 => #{#maxHeaderLength => 10}
-        }) readHeaders
+        (self socketWith: req opts: #{#http1 => #{#maxHeaderLength => 10}}) readHeaders
       ]
       message: "Header too long"
 
   testBadFieldValue =>
     req := "GET / HTTP/1.1" ++ self nl ++ "x-a: a\rb" ++ self nl ++ self nl
-    self assertRaises: [
-      (self socketWith: req) readHeaders
-    ] message: "Field value contains invalid characters (RFC9110§5.5)"
+    self
+      assertRaises: [(self socketWith: req) readHeaders]
+      message: "Field value contains invalid characters (RFC9110§5.5)"
 
   testContentLength =>
-    req := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "content-length: 3"
-      ++ self nl
-      ++ self nl
-      ++ "abc"
+    req := "POST /x HTTP/1.1" ++ self nl ++ "content-length: 3" ++ self nl ++ self nl ++ "abc"
     {_method, _target, _headers, socket} := (self socketWith: req) readHeaders
     self assert: socket readState equals: #headersRead
     self assert: socket unreadContentLength equals: 3
     self assert: (socket buffer asStringUnchecked) equals: "abc"
 
   testTransferEncodingChunked =>
-    req := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "transfer-encoding: Chunked"
-      ++ self nl
-      ++ self nl
+    req := "POST /x HTTP/1.1" ++ self nl ++ "transfer-encoding: Chunked" ++ self nl ++ self nl
     {_method, _target, _headers, socket} := (self socketWith: req) readHeaders
     self assert: socket readState equals: #headersRead
     self assert: socket bodyEncoding equals: "chunked"
@@ -224,25 +200,21 @@ TestCase subclass: HTTP1SocketTest
       ++ "transfer-encoding: chunked"
       ++ self nl
       ++ self nl
-    self assertRaises: [
-      (self socketWith: req) readHeaders
-    ] message: "Request cannot contain both 'content-length' and 'transfer-encoding' (RFC9112§6.3.3)"
+    self
+      assertRaises: [(self socketWith: req) readHeaders]
+      message: "Request cannot contain both 'content-length' and 'transfer-encoding' (RFC9112§6.3.3)"
 
   testEncodingOnHttp10 =>
-    req := "POST /x HTTP/1.0"
-      ++ self nl
-      ++ "transfer-encoding: chunked"
-      ++ self nl
-      ++ self nl
-    self assertRaises: [
-      (self socketWith: req) readHeaders
-    ] message: "Transfer-encoding is not valid for HTTP/1.0 requests (RFC9112§6.1)"
+    req := "POST /x HTTP/1.0" ++ self nl ++ "transfer-encoding: chunked" ++ self nl ++ self nl
+    self
+      assertRaises: [(self socketWith: req) readHeaders]
+      message: "Transfer-encoding is not valid for HTTP/1.0 requests (RFC9112§6.1)"
 
   testBadContentLength =>
     req := "POST /x HTTP/1.1" ++ self nl ++ "content-length: abc" ++ self nl ++ self nl
-    self assertRaisesStarting: [
-      (self socketWith: req) readHeaders
-    ] message: "Content length unknown error"
+    self
+      assertRaisesStarting: [(self socketWith: req) readHeaders]
+      message: "Content length unknown error"
 
   testConnectionHeaderCaptured =>
     req := "GET / HTTP/1.1" ++ self nl ++ "connection: Keep-Alive" ++ self nl ++ self nl
@@ -257,9 +229,9 @@ TestCase subclass: HTTP1SocketTest
 
   testIncompleteNilSocket =>
     req := "GET / HTTP/1.1" ++ self nl ++ "host: x" ++ self nl
-    self assertRaises: [
-      (self socketWith: req) readHeaders
-    ] message: "Incomplete head with no socket"
+    self
+      assertRaises: [(self socketWith: req) readHeaders]
+      message: "Incomplete head with no socket"
 
   testPipelinedRest =>
     one := "GET /one HTTP/1.1" ++ self nl ++ self nl
@@ -272,7 +244,9 @@ TestCase subclass: HTTP1SocketTest
     head := "GET / HTTP/1.1" ++ self nl ++ "x-a: caf"
     req := (head concat: (Binary fromBytes: #(233))) concat: (self nl ++ self nl)
     {_method, _target, headers, _socket} := (self socketWith: req) readHeaders
-    self assert: (Headers getHeader: headers name: "x-a") equals: (Binary fromBytes: #(99, 97, 102, 233))
+    self
+      assert: (Headers getHeader: headers name: "x-a")
+      equals: (Binary fromBytes: #(99, 97, 102, 233))
     multi := (Character value: 233) asString
     req2 := "GET / HTTP/1.1" ++ self nl ++ "x-a: caf" ++ multi ++ self nl ++ self nl
     {_m2, _t2, h2, _s2} := (self socketWith: req2) readHeaders
@@ -280,7 +254,9 @@ TestCase subclass: HTTP1SocketTest
 
   testLatinValueFlows =>
     self deny: (Headers tokenListMember: (Binary fromBytes: #(99, 97, 102, 233)) token: "close")
-    self assert: (Headers getContentLength: #({"content-length", (Binary fromBytes: #(49, 50, 233))})) isError
+    self
+      assert: (Headers
+        getContentLength: #({"content-length", (Binary fromBytes: #(49, 50, 233))})) isError
 
   testReadsAvailableFromSocket =>
     pair := self loopbackPair
@@ -297,18 +273,14 @@ TestCase subclass: HTTP1SocketTest
     pair := self loopbackPair
     (Erlang gen_tcp) close: (pair at: 2)
     sock := HTTP1Socket new withSocket: (pair at: 1)
-    self assertRaises: [
-      sock readHeaders
-    ] message: "Unrecoverable error: #closed"
+    self assertRaises: [sock readHeaders] message: "Unrecoverable error: #closed"
     (Erlang gen_tcp) close: (pair at: 3)
 
   testReadTimeoutRaises408 =>
     pair := self loopbackPairWithReadTimeout: 100
     sock := HTTP1Socket new withSocket: (pair at: 1)
     self assertRaises: [sock readHeaders] message: "Read timeout"
-    self assertRaisesStatus: [
-      (HTTP1Socket new withSocket: (pair at: 1)) readHeaders
-    ] status: 408
+    self assertRaisesStatus: [(HTTP1Socket new withSocket: (pair at: 1)) readHeaders] status: 408
     self closeLoopback: pair
 
   testDisconnectedOrTimeoutClosed =>
@@ -317,14 +289,11 @@ TestCase subclass: HTTP1SocketTest
     sock := HTTP1Socket new withSocket: (pair at: 1)
     deadline := (Time monotonic: #millisecond) + 5000
     done := false
-    [done not and: [(Time monotonic: #millisecond) < deadline]]
-      whileTrue: [
-        [
-          sock disconnectedOrTimeout: (pair at: 1)
-        ] on: Error do: [:e |
-          e message =:= "Unrecoverable error: #closed" ifTrue: [done := true]
-        ]
-      ]
+    [done not and: [(Time monotonic: #millisecond) < deadline]] whileTrue: [
+      [sock disconnectedOrTimeout: (pair at: 1)]
+        on: Error
+        do: [:e | e message =:= "Unrecoverable error: #closed" ifTrue: [done := true]]
+    ]
     self assert: done
     (Erlang gen_tcp) close: (pair at: 3)
 
@@ -334,12 +303,11 @@ TestCase subclass: HTTP1SocketTest
     sock := HTTP1Socket new withSocket: (pair at: 1)
     deadline := (Time monotonic: #millisecond) + 5000
     done := false
-    [done not and: [(Time monotonic: #millisecond) < deadline]]
-      whileTrue: [
-        [
-          sock disconnectedOrTimeout: (pair at: 1)
-        ] on: HTTPError do: [:e | e reason =:= 408 ifTrue: [done := true]]
-      ]
+    [done not and: [(Time monotonic: #millisecond) < deadline]] whileTrue: [
+      [sock disconnectedOrTimeout: (pair at: 1)]
+        on: HTTPError
+        do: [:e | e reason =:= 408 ifTrue: [done := true]]
+    ]
     self assert: done
     self closeLoopback: pair
 
@@ -355,8 +323,7 @@ TestCase subclass: HTTP1SocketTest
   /// Bodies are bytes; tests read them as text. asStringUnchecked: the
   /// fixtures are trusted ASCII, and it stays a String across the
   /// BT-4170 flip (BT-4172).
-  textOf: body =>
-    (body isKindOf: String) ifTrue: [body] ifFalse: [body asStringUnchecked]
+  textOf: body => (body isKindOf: String) ifTrue: [body] ifFalse: [body asStringUnchecked]
 
   headSocket: head => ((self socketWith: head) readHeaders) at: 4
 
@@ -619,9 +586,7 @@ TestCase subclass: HTTP1SocketTest
         ++ "0"
         ++ self nl
         ++ self nl)
-    self assertRaises: [
-      socket readData: self emptyOpts
-    ] message: "Unable to parse chunk size"
+    self assertRaises: [socket readData: self emptyOpts] message: "Unable to parse chunk size"
     self assertRaisesStatus: [socket readData: self emptyOpts] status: 400
 
   testChunkedRejectsSign =>
@@ -634,19 +599,16 @@ TestCase subclass: HTTP1SocketTest
         ++ "0"
         ++ self nl
         ++ self nl)
-    self assertRaises: [
-      plus readData: self emptyOpts
-    ] message: "Unable to parse chunk size"
+    self assertRaises: [plus readData: self emptyOpts] message: "Unable to parse chunk size"
     minus := self headSocket: (self chunkedHead ++ "-0" ++ self nl ++ self nl)
-    self assertRaises: [
-      minus readData: self emptyOpts
-    ] message: "Unable to parse chunk size"
+    self assertRaises: [minus readData: self emptyOpts] message: "Unable to parse chunk size"
 
   testChunkedMissingCrlf =>
-    socket := self headSocket: (self chunkedHead ++ "5" ++ self nl ++ "helloXX0" ++ self nl ++ self nl)
-    self assertRaises: [
-      socket readData: self emptyOpts
-    ] message: "Malformed chunked encoding request body"
+    socket := self
+      headSocket: (self chunkedHead ++ "5" ++ self nl ++ "helloXX0" ++ self nl ++ self nl)
+    self
+      assertRaises: [socket readData: self emptyOpts]
+      message: "Malformed chunked encoding request body"
 
   testChunkedHeaderTooLong =>
     socket := self
@@ -656,15 +618,13 @@ TestCase subclass: HTTP1SocketTest
         ++ "0"
         ++ self nl
         ++ self nl)
-    self assertRaisesStarting: [
-      socket readData: self emptyOpts
-    ] message: "Was not able to parse a chunk size"
+    self
+      assertRaisesStarting: [socket readData: self emptyOpts]
+      message: "Was not able to parse a chunk size"
 
   testChunkedEmptySize =>
     socket := self headSocket: (self chunkedHead ++ self nl ++ "0" ++ self nl ++ self nl)
-    self assertRaises: [
-      socket readData: self emptyOpts
-    ] message: "Unable to parse chunk size"
+    self assertRaises: [socket readData: self emptyOpts] message: "Unable to parse chunk size"
 
   testUnsupportedTransferEncoding =>
     head := "POST /x HTTP/1.1"
@@ -675,16 +635,16 @@ TestCase subclass: HTTP1SocketTest
       ++ self nl
       ++ self nl
     socket := self headSocket: head
-    self assertRaises: [
-      socket readData: self emptyOpts
-    ] message: "Unsupported transfer-encoding"
+    self assertRaises: [socket readData: self emptyOpts] message: "Unsupported transfer-encoding"
     self assertRaisesStatus: [socket readData: self emptyOpts] status: 400
 
   testChunkedFromSocket =>
     pair := self loopbackPair
     (Erlang gen_tcp) send: (pair at: 2) with: self chunkedHead
     socket := ((HTTP1Socket new withSocket: (pair at: 1)) readHeaders) at: 4
-    (Erlang gen_tcp) send: (pair at: 2) with: ("5" ++ self nl ++ "hello" ++ self nl ++ "0" ++ self nl ++ self nl)
+    (Erlang gen_tcp)
+      send: (pair at: 2)
+      with: ("5" ++ self nl ++ "hello" ++ self nl ++ "0" ++ self nl ++ self nl)
     {tag, body, _s2} := socket readData: self emptyOpts
     self assert: tag equals: #ok
     self assert: (self textOf: body) equals: "hello"
@@ -701,9 +661,7 @@ TestCase subclass: HTTP1SocketTest
       ++ self nl
     (Erlang gen_tcp) send: (pair at: 2) with: head
     socket := ((HTTP1Socket new withSocket: (pair at: 1)) readHeaders) at: 4
-    self assertRaises: [
-      socket readData: #{#readTimeout => 100}
-    ] message: "Read timeout"
+    self assertRaises: [socket readData: #{#readTimeout => 100}] message: "Read timeout"
     self closeLoopback: pair
 
   testInvalidReadOpt =>
@@ -716,19 +674,17 @@ TestCase subclass: HTTP1SocketTest
       ++ self nl
       ++ "hello"
     socket := self headSocket: head
-    self assertRaises: [
-      socket readData: #{#length => "lots"}
-    ] message: "Invalid value for read option length"
+    self
+      assertRaises: [socket readData: #{#length => "lots"}]
+      message: "Invalid value for read option length"
 
   // ===== Write path (Bandit: send_headers, send_data, ensure_completed, send_on_error) =====
 
   /// A version-set socket on the server side of pair.
-  writer: pair version: version =>
-    (HTTP1Socket new withSocket: (pair at: 1)) withVersion: version
+  writer: pair version: version => (HTTP1Socket new withSocket: (pair at: 1)) withVersion: version
 
   /// Exactly n bytes from the raw client side.
-  clientRead: pair bytes: n =>
-    (Loopback clientRead: pair bytes: n) asStringUnchecked
+  clientRead: pair bytes: n => (Loopback clientRead: pair bytes: n) asStringUnchecked
 
   testSendRawCoalescesHeadAndBody =>
     pair := self loopbackPair
@@ -786,16 +742,10 @@ TestCase subclass: HTTP1SocketTest
 
   testSendInformStaysUnsent =>
     pair := self loopbackPair
-    sock := (self writer: pair version: #http11)
-      sendHeaders: 100
-      headers: #()
-      disposition: #inform
+    sock := (self writer: pair version: #http11) sendHeaders: 100 headers: #() disposition: #inform
     self assert: sock writeState equals: #unsent
     self assert: sock keepalive isNil
-    final := sock
-      sendHeaders: 204
-      headers: #()
-      disposition: #noBody
+    final := sock sendHeaders: 204 headers: #() disposition: #noBody
     expected := "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 204 No Content\r\n\r\n"
     self assert: (self clientRead: pair bytes: (Erlang erlang byte_size: expected)) equals: expected
     self assert: final writeState equals: #sent
@@ -803,24 +753,16 @@ TestCase subclass: HTTP1SocketTest
 
   testSendHeadersTwiceRaises =>
     pair := self loopbackPair
-    sock := (self writer: pair version: #http11)
-      sendHeaders: 204
-      headers: #()
-      disposition: #noBody
+    sock := (self writer: pair version: #http11) sendHeaders: 204 headers: #() disposition: #noBody
     self
-      assertRaises: [
-        sock
-          sendHeaders: 204
-          headers: #()
-          disposition: #noBody
-      ]
+      assertRaises: [sock sendHeaders: 204 headers: #() disposition: #noBody]
       message: "Response headers already sent"
     self closeLoopback: pair
 
   testSendDataWhenUnsentRaises =>
-    self assertRaisesStarting: [
-      HTTP1Socket new sendData: "x" end: true
-    ] message: "Cannot send data in write state"
+    self
+      assertRaisesStarting: [HTTP1Socket new sendData: "x" end: true]
+      message: "Cannot send data in write state"
 
   testReasonPhraseInStatusLine =>
     pair := self loopbackPair
@@ -865,7 +807,9 @@ TestCase subclass: HTTP1SocketTest
     self assert: (kept at: 2) keepalive equals: false
 
   testKeepaliveResponseCloseKept =>
-    kept := (HTTP1Socket new withVersion: #http11) handleKeepalive: 200 headers: #({"connection", "Close"}, {"x-a", "1"})
+    kept := (HTTP1Socket new withVersion: #http11)
+      handleKeepalive: 200
+      headers: #({"connection", "Close"}, {"x-a", "1"})
     self assert: (kept at: 1) equals: #({"connection", "Close"}, {"x-a", "1"})
     self assert: (kept at: 2) keepalive equals: false
 
@@ -897,12 +841,7 @@ TestCase subclass: HTTP1SocketTest
     self assert: sock ensureCompleted equals: sock
 
   testEnsureCompletedDrainsContentLength =>
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
-      ++ self nl
-      ++ "helloGET"
+    head := "POST /x HTTP/1.1" ++ self nl ++ "content-length: 5" ++ self nl ++ self nl ++ "helloGET"
     done := (self headSocket: head) ensureCompleted
     self assert: done readState equals: #read
     self assert: done buffer asStringUnchecked equals: "GET"
@@ -927,12 +866,7 @@ TestCase subclass: HTTP1SocketTest
 
   testEnsureCompletedClientGoneIsTransportError =>
     pair := self loopbackPair
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
-      ++ self nl
-      ++ "he"
+    head := "POST /x HTTP/1.1" ++ self nl ++ "content-length: 5" ++ self nl ++ self nl ++ "he"
     (Erlang gen_tcp) send: (pair at: 2) with: head
     socket := ((HTTP1Socket new withSocket: (pair at: 1)) readHeaders) at: 4
     (Erlang gen_tcp) close: (pair at: 2)
@@ -949,9 +883,7 @@ TestCase subclass: HTTP1SocketTest
 
   testSendOnErrorHTTPErrorStatus =>
     pair := self loopbackPair
-    err := [
-      HTTPError signal: "Too many headers" reason: 431
-    ] on: Error do: [:e | e]
+    err := [HTTPError signal: "Too many headers" reason: 431] on: Error do: [:e | e]
     sock := (self writer: pair version: #http11) sendOnError: err
     self assert: sock writeState equals: #sent
     self assert: sock keepalive equals: false
@@ -968,18 +900,13 @@ TestCase subclass: HTTP1SocketTest
     self closeLoopback: pair
 
   testSendOnErrorTransportErrorSendsNothing =>
-    err := [
-      TransportError signal: "Unrecoverable error: #closed"
-    ] on: Error do: [:e | e]
+    err := [TransportError signal: "Unrecoverable error: #closed"] on: Error do: [:e | e]
     sock := HTTP1Socket new
     self assert: (sock sendOnError: err) equals: sock
 
   testSendOnErrorAfterSentHeadersIgnored =>
     pair := self loopbackPair
-    sock := (self writer: pair version: #http11)
-      sendHeaders: 204
-      headers: #()
-      disposition: #noBody
+    sock := (self writer: pair version: #http11) sendHeaders: 204 headers: #() disposition: #noBody
     err := [Error signal: "late"] on: Error do: [:e | e]
     self assert: (sock sendOnError: err) writeState equals: #sent
     self closeLoopback: pair
@@ -989,12 +916,7 @@ TestCase subclass: HTTP1SocketTest
     (pair at: 1) close
     sock := self writer: pair version: #http11
     self
-      assertRaisesStarting: [
-        sock
-          sendHeaders: 204
-          headers: #()
-          disposition: #noBody
-      ]
+      assertRaisesStarting: [sock sendHeaders: 204 headers: #() disposition: #noBody]
       message: "Unrecoverable error"
     err := [Error signal: "after"] on: Error do: [:e | e]
     after := sock sendOnError: err

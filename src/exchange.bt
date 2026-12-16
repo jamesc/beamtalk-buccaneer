@@ -30,9 +30,10 @@ sealed typed Value subclass: Exchange
   class open: state :: ExchangeState -> Exchange =>
     ex := Exchange ref: Reference new owner: Pid current
     ex
-      store: (state withReqHeaderEndTime: (state timed ifTrue: [
-        BuccaneerTelemetry monotonicTime
-      ] ifFalse: [nil]))
+      store: (state
+        withReqHeaderEndTime: (state timed
+          ifTrue: [BuccaneerTelemetry monotonicTime]
+          ifFalse: [nil]))
 
   /// The process-dictionary key of this exchange's state.
   key -> Tuple(Symbol, Reference | Nil) => {#buccaneer_exchange, self.ref}
@@ -41,10 +42,10 @@ sealed typed Value subclass: Exchange
   /// process, and an error once the exchange is finished.
   load -> ExchangeState =>
     me := Pid current
-    me =:= self.owner
-      ifFalse: [
-        NotOwner signal: "not_owner: an Exchange can only be used from the process that received the request (owner {self.owner printString}, caller {me printString})"
-      ]
+    me =:= self.owner ifFalse: [
+      NotOwner
+        signal: "not_owner: an Exchange can only be used from the process that received the request (owner {self.owner printString}, caller {me printString})"
+    ]
     (ProcessDictionary at: self key) match: [
       st :: ExchangeState -> st;
       _ -> Error signal: "exchange_finished: this request is complete"
@@ -71,8 +72,7 @@ sealed typed Value subclass: Exchange
   headers -> HttpHeaders => self load headers
 
   /// The first value for name, or nil.
-  header: name :: String -> Binary | Nil =>
-    Headers getHeader: self load headers name: name
+  header: name :: String -> Binary | Nil => Headers getHeader: self load headers name: name
 
   httpProtocol -> HttpVersion => self load transport version
 
@@ -115,9 +115,7 @@ sealed typed Value subclass: Exchange
   maybeSendContinueOn: st :: ExchangeState -> ExchangeState =>
     st expectContinue
       ifTrue: [
-        st status notNil ifTrue: [
-          st withExpectContinue: false
-        ] ifFalse: [self sendContinueOn: st]
+        st status notNil ifTrue: [st withExpectContinue: false] ifFalse: [self sendContinueOn: st]
       ]
       ifFalse: [st]
 
@@ -126,10 +124,7 @@ sealed typed Value subclass: Exchange
   sendContinueOn: st :: ExchangeState -> ExchangeState =>
     dated := #(Clock dateHeader)
     [
-      transport := st transport
-        sendHeaders: 100
-        headers: dated
-        disposition: #inform
+      transport := st transport sendHeaders: 100 headers: dated disposition: #inform
       ^((st withTransport: transport) withStatus: 100) withExpectContinue: false
     ] on: TransportError do: [:e | ^st withExpectContinue: false]
 
@@ -137,17 +132,17 @@ sealed typed Value subclass: Exchange
     st := self maybeSendContinueOn: self load
     self store: st
     read := [
-      [
-        st transport readData: options
-      ] on: HTTPError do: [:e |
-        e reason =:= 408 ifTrue: [^Result error: #timeout] ifFalse: [e pass]
-      ]
-    ] on: TransportError do: [:e | ^Result error: #closed]
+      [st transport readData: options]
+        on: HTTPError
+        do: [:e | e reason =:= 408 ifTrue: [^Result error: #timeout] ifFalse: [e pass]]
+    ]
+      on: TransportError
+      do: [:e | ^Result error: #closed]
     {tag, data, transport} := read
     started := st reqBodyStartTime ifNil: [self stampOn: st]
-    stamped := tag =:= #ok ifTrue: [
-      (st withReqBodyStartTime: started) withReqBodyEndTime: (self stampOn: st)
-    ] ifFalse: [st withReqBodyStartTime: started]
+    stamped := tag =:= #ok
+      ifTrue: [(st withReqBodyStartTime: started) withReqBodyEndTime: (self stampOn: st)]
+      ifFalse: [st withReqBodyStartTime: started]
     self store: ((stamped withTransport: transport) withReqBodyBytes: st reqBodyBytes + data size)
     Result ok: (BodyPart data: data done: tag =:= #ok)
 
@@ -166,9 +161,7 @@ sealed typed Value subclass: Exchange
       ifTrue: [Result error: read error]
       ifFalse: [
         part := read value
-        part done ifTrue: [
-          Result ok: part data
-        ] ifFalse: [Result error: #body_too_large]
+        part done ifTrue: [Result ok: part data] ifFalse: [Result error: #body_too_large]
       ]
 
   // === The response ===
@@ -187,17 +180,19 @@ sealed typed Value subclass: Exchange
   /// second response and TransportError if the socket fails.
   sendResp: status :: Integer headers: hs :: HttpHeaders body: body :: Object -> Exchange =>
     st := self load
-    st respState =:= #unset
-      ifFalse: [
-        AlreadySent signal: "already_sent: a response was already sent for this request"
-      ]
+    st respState =:= #unset ifFalse: [
+      AlreadySent signal: "already_sent: a response was already sent for this request"
+    ]
     st := st withRespStartTime: (self stampOn: st)
     // One sizing of the body answers "is it empty" and, when it goes out
     // as it is, its content-length and the byte count. nil when the body
     // is not iodata: then it is not empty, and sizing the encoded body
     // below raises as it always did.
     bodySize := SocketHelpers iodataSizeOrNil: body
-    {encodedHeaders, context} := Compression
+    {
+      encodedHeaders,
+      context
+    } := Compression
       start: st contentEncoding
       status: status
       headers: (self headersWithQueued: st extra: hs)
@@ -206,12 +201,11 @@ sealed typed Value subclass: Exchange
       streamable: false
     encoded := body
     identity := context method =:= #identity
-    identity
-      ifFalse: [
-        {piece, done} := context compress: body
-        encoded := #(piece, done close)
-        st := self recordCompression: done on: st
-      ]
+    identity ifFalse: [
+      {piece, done} := context compress: body
+      encoded := #(piece, done close)
+      st := self recordCompression: done on: st
+    ]
     length := identity
       ifTrue: [
         bodySize match: [
@@ -225,23 +219,16 @@ sealed typed Value subclass: Exchange
       length: length
       status: status
       method: st method
-    headed := self
-      sendHeadersOn: st
-      status: status
-      headers: withLength
-      disposition: #raw
+    headed := self sendHeadersOn: st status: status headers: withLength disposition: #raw
     // The size just taken for content-length is the size counted.
-    sent := self
-      sendDataOn: headed
-      data: encoded
-      size: length
-      end: true
+    sent := self sendDataOn: headed data: encoded size: length end: true
     self store: (sent withRespState: #sent)
 
   /// Bandit's compression metrics, for an encoded response.
   recordCompression: context :: Compression on: st :: ExchangeState -> ExchangeState =>
     context method =:= #identity ifTrue: [^st]
-    (st withRespCompressionMethod: context methodName) withRespUncompressedBodyBytes: context bytesIn
+    (st withRespCompressionMethod: context methodName)
+      withRespUncompressedBodyBytes: context bytesIn
 
   /// Close a chunked response's compression and send its tail (deflate's
   /// final block) ahead of the end of the body.
@@ -251,11 +238,7 @@ sealed typed Value subclass: Exchange
     tail := context close
     cleared := (self recordCompression: context on: st) withCompression: nil
     (SocketHelpers iodataEmpty: tail) ifTrue: [^cleared]
-    self
-      sendDataOn: cleared
-      data: tail
-      size: (Erlang erlang iolist_size: tail)
-      end: false
+    self sendDataOn: cleared data: tail size: (Erlang erlang iolist_size: tail) end: false
 
   /// Start a chunked response (Bandit's send_chunked). When the caller
   /// sets content-length, the body streams length-delimited instead of
@@ -266,13 +249,15 @@ sealed typed Value subclass: Exchange
   /// leaves the client waiting, a long one bleeds into the next response.
   sendChunked: status :: Integer headers: hs :: HttpHeaders -> Exchange =>
     st := self load
-    st respState =:= #unset
-      ifFalse: [
-        AlreadySent signal: "already_sent: a response was already sent for this request"
-      ]
+    st respState =:= #unset ifFalse: [
+      AlreadySent signal: "already_sent: a response was already sent for this request"
+    ]
     st := st withRespStartTime: (self stampOn: st)
     merged := self headersWithQueued: st extra: hs
-    {encodedHeaders, context} := (Headers getHeader: merged name: "content-length") isNil
+    {
+      encodedHeaders,
+      context
+    } := (Headers getHeader: merged name: "content-length") isNil
       ifTrue: [
         Compression
           start: st contentEncoding
@@ -290,9 +275,7 @@ sealed typed Value subclass: Exchange
       disposition: #chunkEncoded
     (self sendsBody: headed)
       ifTrue: [
-        streaming := context method =:= #identity ifTrue: [
-          nil
-        ] ifFalse: [context]
+        streaming := context method =:= #identity ifTrue: [nil] ifFalse: [context]
         self store: ((headed withRespState: #chunked) withCompression: streaming)
       ]
       ifFalse: [
@@ -310,84 +293,91 @@ sealed typed Value subclass: Exchange
     st respState =:= #chunked ifFalse: [
       NotChunked signal: "not_chunked: chunk: needs sendChunked: first"
     ]
-    (SocketHelpers iodataEmpty: data)
-      ifTrue: [
-        ended := [
-          tailed := self sendTail: st
-          tailed withTransport: (tailed transport sendData: data end: true)
-        ] on: TransportError do: [:e :: Exception | ^Result error: e reason]
-        stamped := ended withRespEndTime: (self stampOn: ended)
-        self store: (stamped withRespState: #sent)
-        ^Result ok: nil
-      ]
+    (SocketHelpers iodataEmpty: data) ifTrue: [
+      ended := [
+        tailed := self sendTail: st
+        tailed withTransport: (tailed transport sendData: data end: true)
+      ] on: TransportError do: [:e :: Exception | ^Result error: e reason]
+      stamped := ended withRespEndTime: (self stampOn: ended)
+      self store: (stamped withRespState: #sent)
+      ^Result ok: nil
+    ]
     // Encode and size first, send second: invalid iodata raises before
     // any byte goes out, so a Result error never follows a partial send.
     triple := [
       [
         context := st compression
-        {encoded, next} := context isNil ifTrue: [
-          {data, nil}
-        ] ifFalse: [context compress: data]
+        {encoded, next} := context isNil ifTrue: [{data, nil}] ifFalse: [context compress: data]
         size := Erlang erlang iolist_size: encoded
         {(st transport sendData: encoded end: false), size, next}
       ] on: TransportError do: [:e :: Exception | ^Result error: e reason]
     ] on: Error do: [:e :: Exception | ^Result error: e message]
     {transport, size, next} := triple
-    stamped := ((st withTransport: transport) withRespBodyBytes: st respBodyBytes + size) withCompression: next
+    stamped := ((st withTransport: transport) withRespBodyBytes: st respBodyBytes + size)
+      withCompression: next
     self store: stamped
     Result ok: nil
 
   /// A file response (Bandit's send_file). Length is bytes or #all.
-  sendFile: status :: Integer headers: hs :: HttpHeaders path: path :: String offset: offset :: Integer length: length :: Object -> Exchange =>
+  sendFile: status :: Integer
+    headers: hs :: HttpHeaders
+    path: path :: String
+    offset: offset :: Integer
+    length: length :: Object -> Exchange =>
     offset < 0 ifTrue: [Error signal: "Offset cannot be negative"]
     (length isKindOf: Integer) ifTrue: [
       length <= 0 ifTrue: [Error signal: "Length cannot be zero or negative"]
     ]
-    ((length =:= #all) or: [
-      length isKindOf: Integer
-    ]) ifFalse: [Error signal: "Length must be an Integer byte count or #all"]
+    ((length =:= #all) or: [length isKindOf: Integer]) ifFalse: [
+      Error signal: "Length must be an Integer byte count or #all"
+    ]
     st := self load
-    st respState =:= #unset
-      ifFalse: [
-        AlreadySent signal: "already_sent: a response was already sent for this request"
-      ]
+    st respState =:= #unset ifFalse: [
+      AlreadySent signal: "already_sent: a response was already sent for this request"
+    ]
     st := st withRespStartTime: (self stampOn: st)
-    {_, size, kind, _, _, _, _, _, _, _, _, _, _, _} := ((Erlang file) read_file_info: path with: #(#raw, {#time, #universal})) unwrap
+    {
+      _,
+      size,
+      kind,
+      _,
+      _,
+      _,
+      _,
+      _,
+      _,
+      _,
+      _,
+      _,
+      _,
+      _
+    } := ((Erlang file) read_file_info: path with: #(#raw, {#time, #universal})) unwrap
     kind =:= #regular ifFalse: [
       Error signal: ("Cannot read file " ++ path ++ ": not a regular file")
     ]
     total := length =:= #all ifTrue: [size - offset] ifFalse: [length]
-    (total >= 0 and: [offset + total <= size])
-      ifFalse: [
-        Error
-          signal: ("Cannot read "
-            ++ total printString
-            ++ " bytes starting at "
-            ++ offset printString
-            ++ " as "
-            ++ path
-            ++ " is only "
-            ++ size printString
-            ++ " octets in length")
-      ]
+    (total >= 0 and: [offset + total <= size]) ifFalse: [
+      Error
+        signal: ("Cannot read "
+          ++ total printString
+          ++ " bytes starting at "
+          ++ offset printString
+          ++ " as "
+          ++ path
+          ++ " is only "
+          ++ size printString
+          ++ " octets in length")
+    ]
     withLength := Headers
       addContentLength: (self headersWithQueued: st extra: hs)
       length: total
       status: status
       method: st method
-    headed := self
-      sendHeadersOn: st
-      status: status
-      headers: withLength
-      disposition: #raw
-    (self sendsBody: headed) ifFalse: [
-      ^self store: (headed withRespState: #sent)
-    ]
-    sent := headed transport
-      sendfile: path
-      offset: offset
-      length: total
-    stamped := ((headed withTransport: sent) withRespBodyBytes: total) withRespEndTime: (self stampOn: headed)
+    headed := self sendHeadersOn: st status: status headers: withLength disposition: #raw
+    (self sendsBody: headed) ifFalse: [^self store: (headed withRespState: #sent)]
+    sent := headed transport sendfile: path offset: offset length: total
+    stamped := ((headed withTransport: sent) withRespBodyBytes: total)
+      withRespEndTime: (self stampOn: headed)
     self store: (stamped withRespState: #sent)
 
   /// A 1xx response (Bandit's inform/3). Refused on HTTP/1.0, and a
@@ -396,15 +386,11 @@ sealed typed Value subclass: Exchange
   /// the 101 itself goes out through here after upgradeToWebSocket:.
   inform: status :: Integer headers: hs :: HttpHeaders -> Result(Nil, Object) =>
     st := self load
-    (st respState =:= #unset or: [
-      st respState =:= #upgraded
-    ]) ifFalse: [^Result error: #already_sent]
+    (st respState =:= #unset or: [st respState =:= #upgraded]) ifFalse: [
+      ^Result error: #already_sent
+    ]
     st transport version =:= #http10 ifTrue: [^Result error: #not_supported]
-    headed := self
-      sendHeadersOn: st
-      status: status
-      headers: hs
-      disposition: #inform
+    headed := self sendHeadersOn: st status: status headers: hs disposition: #inform
     self store: headed
     Result ok: nil
 
@@ -436,12 +422,13 @@ sealed typed Value subclass: Exchange
   /// out, so the client sees a 500.
   upgradeToWebSocket: websock :: Object options: opts :: WebSocketUpgradeOptions -> Exchange =>
     st := self load
-    st respState =:= #unset
-      ifFalse: [
-        AlreadySent signal: "already_sent: a response was already sent for this request"
-      ]
+    st respState =:= #unset ifFalse: [
+      AlreadySent signal: "already_sent: a response was already sent for this request"
+    ]
     BuccaneerConfig checkUpgradeOptions: opts
-    self store: ((((st withWebsock: websock) withWebsockState: websock) withWebsocketOptions: opts) withRespState: #upgraded)
+    self
+      store: ((((st withWebsock: websock) withWebsockState: websock) withWebsocketOptions: opts)
+        withRespState: #upgraded)
 
   /// Queue a response header (Plug.Conn.put_resp_header), sent with the
   /// next response head — the 101 on an upgrade. Replaces any queued
@@ -449,18 +436,17 @@ sealed typed Value subclass: Exchange
   /// Raises AlreadySent once the response went out.
   putRespHeader: name :: String value: value :: String -> Exchange =>
     st := self load
-    (st respState =:= #sent or: [st respState =:= #chunked])
-      ifTrue: [
-        AlreadySent signal: "already_sent: a response was already sent for this request"
-      ]
-    kept := st respHeaders reject: [:h :: Tuple |
-      (h at: 1) asciiLowercase =:= name asciiLowercase
+    (st respState =:= #sent or: [st respState =:= #chunked]) ifTrue: [
+      AlreadySent signal: "already_sent: a response was already sent for this request"
     ]
+    kept := st respHeaders reject: [:h :: Tuple | (h at: 1) asciiLowercase =:= name asciiLowercase]
     self store: (st withRespHeaders: (kept add: {name, value}))
 
   /// Per RFC9110§10.1.1, a client that asked for 100 Continue and never
   /// got one may never send the body: close rather than drain it.
-  closeForUnhonoredExpect: hs :: HttpHeaders status: status :: Integer state: st :: ExchangeState -> HttpHeaders =>
+  closeForUnhonoredExpect: hs :: HttpHeaders
+    status: status :: Integer
+    state: st :: ExchangeState -> HttpHeaders =>
     st expectContinue ifFalse: [^hs]
     (status >= 100 and: [status < 200]) ifTrue: [^hs]
     st transport version =:= #http11 ifFalse: [^hs]
@@ -469,48 +455,38 @@ sealed typed Value subclass: Exchange
 
   /// Bandit's send_headers: a date header unless the caller set one, the
   /// status recorded, and no body for HEAD, 204 or 304.
-  sendHeadersOn: st :: ExchangeState status: status :: Integer headers: hs :: HttpHeaders disposition: disposition :: BodyDisposition -> ExchangeState =>
-    dated := (Headers getHeader: hs name: "date") isNil ifTrue: [
-      hs addFirst: Clock dateHeader
-    ] ifFalse: [hs]
-    closed := self
-      closeForUnhonoredExpect: dated
-      status: status
-      state: st
+  sendHeadersOn: st :: ExchangeState
+    status: status :: Integer
+    headers: hs :: HttpHeaders
+    disposition: disposition :: BodyDisposition -> ExchangeState =>
+    dated := (Headers getHeader: hs name: "date") isNil
+      ifTrue: [hs addFirst: Clock dateHeader]
+      ifFalse: [hs]
+    closed := self closeForUnhonoredExpect: dated status: status state: st
     keep := status =:= 100
       ifTrue: [false]
-      ifFalse: [
-        (status >= 100 and: [
-          status < 200
-        ]) ifTrue: [st expectContinue] ifFalse: [false]
-      ]
+      ifFalse: [(status >= 100 and: [status < 200]) ifTrue: [st expectContinue] ifFalse: [false]]
     statused := (st withStatus: status) withExpectContinue: keep
     // A 1xx is never a body: the sendsBody mapping to #noBody applies to
     // final responses only. Funneling an inform: through #noBody would mark
     // the socket #sent while the exchange stays #unset and wedge the next
     // send (notably inform: on a HEAD request).
-    actual := (status >= 100 and: [
-      status < 200
-    ]) ifTrue: [
-      disposition
-    ] ifFalse: [
-      (self sendsBody: statused) ifTrue: [disposition] ifFalse: [#noBody]
-    ]
+    actual := (status >= 100 and: [status < 200])
+      ifTrue: [disposition]
+      ifFalse: [(self sendsBody: statused) ifTrue: [disposition] ifFalse: [#noBody]]
     statused
-      withTransport: (statused transport
-        sendHeaders: status
-        headers: closed
-        disposition: actual)
+      withTransport: (statused transport sendHeaders: status headers: closed disposition: actual)
 
   /// Bandit's send_data: the body counted even when not sent. `size` is
   /// the byte size of `data`, which the caller already has.
-  sendDataOn: st :: ExchangeState data: data :: Object size: size :: Integer end: endRequest :: Boolean -> ExchangeState =>
-    transport := (self sendsBody: st) ifTrue: [
-      st transport sendData: data end: endRequest
-    ] ifFalse: [st transport]
-    stamped := endRequest ifTrue: [
-      st withRespEndTime: (self stampOn: st)
-    ] ifFalse: [st]
+  sendDataOn: st :: ExchangeState
+    data: data :: Object
+    size: size :: Integer
+    end: endRequest :: Boolean -> ExchangeState =>
+    transport := (self sendsBody: st)
+      ifTrue: [st transport sendData: data end: endRequest]
+      ifFalse: [st transport]
+    stamped := endRequest ifTrue: [st withRespEndTime: (self stampOn: st)] ifFalse: [st]
     (stamped withTransport: transport) withRespBodyBytes: st respBodyBytes + size
 
   /// A telemetry stamp: native monotonic time, or nil when nobody traces

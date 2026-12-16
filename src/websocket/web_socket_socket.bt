@@ -15,7 +15,10 @@ typed Object subclass: WebSocketSocket
   /// - `type` (Symbol) — `#text` | `#binary` | `#ping` | `#pong`.
   /// - `data` (Binary) — the frame body.
   /// - `compressed` (Boolean) — set RSV1 for a negotiated deflate.
-  class sealed sendFrame: socket :: Socket type: type :: Symbol data: data :: Binary compressed: compressed :: Boolean -> Result(Nil, Object) =>
+  class sealed sendFrame: socket :: Socket
+    type: type :: Symbol
+    data: data :: Binary
+    compressed: compressed :: Boolean -> Result(Nil, Object) =>
     frame := type match: [
       #text -> ((TextFrame new withFin: true) withCompressed: compressed) withData: data;
       #binary -> ((BinaryFrame new withFin: true) withCompressed: compressed) withData: data;
@@ -32,10 +35,7 @@ typed Object subclass: WebSocketSocket
   /// - `socket` (Socket) — the server side.
   /// - `code` (Integer) — the close code.
   class sealed close: socket :: Socket code: code :: Integer -> Result(Nil, Object) =>
-    self
-      close: socket
-      code: code
-      reason: ""
+    self close: socket code: code reason: ""
 
   /// Send the close frame with a reason, then shut down for writing
   /// (Bandit's close with {code, detail}).
@@ -44,9 +44,9 @@ typed Object subclass: WebSocketSocket
   /// - `socket` (Socket) — the server side.
   /// - `code` (Integer) — the close code.
   /// - `reason` (Binary) — the close reason.
-  class sealed close: socket :: Socket code: code :: Integer reason: reason :: Binary -> Result(Nil, Object) =>
+  class sealed close: socket :: Socket
+    code: code :: Integer
+    reason: reason :: Binary -> Result(Nil, Object) =>
     frame := (ConnectionCloseFrame new withCode: code) withReason: reason
-    (socket send: (Frame serialize: frame)) isError ifTrue: [
-      ^Result error: #closed
-    ]
+    (socket send: (Frame serialize: frame)) isError ifTrue: [^Result error: #closed]
     socket shutdown: #write

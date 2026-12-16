@@ -32,14 +32,8 @@ typed TestCase subclass: ExchangeStateSpikeTest
     nl := SpikeParser crlf
     id := "x-id: {i}{nl}"
     (i % 5) match: [
-      1 -> SpikeClient
-        post: "/read"
-        headers: id
-        body: "0123456789abcdef";
-      2 -> SpikeClient
-        post: "/unread"
-        headers: id
-        body: "unread-body-unread-body";
+      1 -> SpikeClient post: "/read" headers: id body: "0123456789abcdef";
+      2 -> SpikeClient post: "/unread" headers: id body: "unread-body-unread-body";
       3 -> SpikeClient get: "/chunked" headers: id;
       4 -> SpikeClient get: "/pollute" headers: id;
       _ -> SpikeClient get: "/plain" headers: id
@@ -49,42 +43,30 @@ typed TestCase subclass: ExchangeStateSpikeTest
   /// path. The body is "ok <id>" or "LEAK <what>".
   leakCheck: ex :: SpikeExchange -> Object =>
     leak := ""
-    (Erlang erlang get: #user_key) =:= #undefined ifFalse: [
-      leak := leak ++ " user_key"
-    ]
+    (Erlang erlang get: #user_key) =:= #undefined ifFalse: [leak := leak ++ " user_key"]
     keys :: List(Object) := Erlang erlang get_keys
-    count := (keys
-      select: [:k |
-        k match: [
-          {#buccaneer_exchange, _r} -> true;
-          _ -> false
-        ]
-      ]) size
+    count := (keys select: [:k |
+      k match: [
+        {#buccaneer_exchange, _r} -> true;
+        _ -> false
+      ]
+    ]) size
     count =:= 1 ifFalse: [leak := leak ++ " exchanges={count}"]
     ex state =:= #unset ifFalse: [leak := leak ++ " state"]
     ex bytesRead =:= 0 ifFalse: [leak := leak ++ " bytesRead"]
     id := ex header: "x-id"
     body := leak size =:= 0 ifTrue: ["ok {id}"] ifFalse: ["LEAK{leak}"]
     ex target match: [
-      "/read" -> ex
-        sendResp: 200
-        headers: #()
-        body: (body ++ " " concat: ex readBody unwrap);
+      "/read" -> ex sendResp: 200 headers: #() body: (body ++ " " concat: ex readBody unwrap);
       "/chunked" -> [
         ex sendChunked: 200 headers: #()
         ex chunk: body
       ] value;
       "/pollute" -> [
         Erlang erlang put: #user_key with: id
-        ex
-          sendResp: 200
-          headers: #()
-          body: body
+        ex sendResp: 200 headers: #() body: body
       ] value;
-      _ -> ex
-        sendResp: 200
-        headers: #()
-        body: body
+      _ -> ex sendResp: 200 headers: #() body: body
     ]
 
   testNoLeakAcrossTenThousandKeepaliveRequests -> Nil =>
@@ -100,12 +82,8 @@ typed TestCase subclass: ExchangeStateSpikeTest
         SpikeClient send: sock data: (self request: i)
         {status, _h, body, rest} := SpikeClient read: sock buffer: buffer
         buffer := rest
-        expected := (i % 5) =:= 1 ifTrue: [
-          "ok {i} 0123456789abcdef"
-        ] ifFalse: ["ok {i}"]
-        (status =:= 200 and: [
-          body asStringUnchecked =:= expected
-        ]) ifFalse: [
+        expected := (i % 5) =:= 1 ifTrue: ["ok {i} 0123456789abcdef"] ifFalse: ["ok {i}"]
+        (status =:= 200 and: [body asStringUnchecked =:= expected]) ifFalse: [
           bad size < 5 ifTrue: [bad := bad addFirst: {i, status, body}]
         ]
       ]
@@ -128,21 +106,21 @@ typed TestCase subclass: ExchangeStateSpikeTest
     early := ((rows drop: 10) take: 1000) collect: [:r | (r at: 3) at: 2]
     late := (rows drop: rows size - 1000) collect: [:r | (r at: 3) at: 2]
     first := rows at: 1
-    report := "exchange_state requests={self requests} us_per_request={elapsed div: self requests} pdict_sizes={sizes asList printString} heap_words_all={heaps asList printString} heap_words_early_max={(early inject: 0 into: [:a :b |
-      a max: b
-    ])} heap_words_late_max={(late inject: 0 into: [:a :b |
-      a max: b
-    ])} pdict_keys={(first at: 5) printString}"
+    report := "exchange_state requests={self requests} us_per_request={elapsed
+      div: self requests} pdict_sizes={sizes asList printString} heap_words_all={heaps asList printString} heap_words_early_max={(early
+      inject: 0
+      into: [:a :b |
+        a max: b
+      ])} heap_words_late_max={(late
+      inject: 0
+      into: [:a :b | a max: b])} pdict_keys={(first at: 5) printString}"
     File mkdirAll: "_build/spikes"
     File writeAll: "_build/spikes/exchange_state.txt" contents: report
     self assert: (late asSet asList allSatisfy: [:h | early includes: h])
 
   testOwnerCheck -> Nil =>
     req := SpikeRequest new withMethod: "GET"
-    ex := SpikeExchange
-      open: req
-      socket: nil
-      buffer: ""
+    ex := SpikeExchange open: req socket: nil buffer: ""
     self assert: ex method equals: "GET"
     runner := SpikeRunner spawn
     raised := runner run: [ex method]
@@ -156,19 +134,13 @@ typed TestCase subclass: ExchangeStateSpikeTest
       ]) startsWith: "not_owner: an Exchange can only be used from the process")
 
   testFinishedExchangeRaises -> Nil =>
-    ex := SpikeExchange
-      open: SpikeRequest new
-      socket: nil
-      buffer: ""
+    ex := SpikeExchange open: SpikeRequest new socket: nil buffer: ""
     ex finish
     self should: [ex method] raise: #signal
 
   testCostPerCall -> Nil =>
     n := 100000
-    ex := SpikeExchange
-      open: (SpikeRequest new withMethod: "GET")
-      socket: nil
-      buffer: ""
+    ex := SpikeExchange open: (SpikeRequest new withMethod: "GET") socket: nil buffer: ""
     req := SpikeRequest new withMethod: "GET"
     // Warm up.
     1000 timesRepeat: [ex method]
@@ -182,17 +154,17 @@ typed TestCase subclass: ExchangeStateSpikeTest
     n timesRepeat: [req method]
     plain := self micros - started3
     Erlang erlang erase: ex key
-    report := "exchange_cost calls={n} handle_read_ns={handle * 1000 div: n} load_store_ns={roundTrip * 1000 div: n} plain_value_read_ns={plain * 1000 div: n}"
+    report := "exchange_cost calls={n} handle_read_ns={handle * 1000
+      div: n} load_store_ns={roundTrip * 1000 div: n} plain_value_read_ns={plain * 1000 div: n}"
     File mkdirAll: "_build/spikes"
     File writeAll: "_build/spikes/exchange_cost.txt" contents: report
     self assert: (handle * 1000 div: n) < 1000000
 
   raiseIn: ex :: SpikeExchange -> Object =>
-    ex target =:= "/mid"
-      ifTrue: [
-        ex sendChunked: 200 headers: #()
-        ex chunk: "partial"
-      ]
+    ex target =:= "/mid" ifTrue: [
+      ex sendChunked: 200 headers: #()
+      ex chunk: "partial"
+    ]
     Error signal: "boom"
 
   testRaiseClosesAndForgetsTheExchange -> Nil =>

@@ -19,9 +19,9 @@ Actor subclass: ClockTable
 
   /// The owner: started by the first caller, found by the rest.
   class owner -> ClockTable =>
-    (self spawnAs: self registeredName) ifOk: [:a |
-      a
-    ] ifError: [:e | (self named: self registeredName) unwrap]
+    (self spawnAs: self registeredName)
+      ifOk: [:a | a]
+      ifError: [:e | (self named: self registeredName) unwrap]
 
   /// Make sure the table `name` exists. True when this call created it.
   class ensureNamed: name :: Symbol -> Boolean => self owner ensureTable: name

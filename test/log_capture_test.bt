@@ -16,5 +16,7 @@ TestCase subclass: LogCaptureTest
 
   testCaptures =>
     Logger error: "hello-logcap-probe" metadata: #{#domain => #(#buccaneer)}
-    content := LogCapture await: "hello-logcap-probe" in: (System getEnv: "TMPDIR" default: "/tmp") ++ "/logCaptureTest.log"
+    content := LogCapture
+      await: "hello-logcap-probe"
+      in: (System getEnv: "TMPDIR" default: "/tmp") ++ "/logCaptureTest.log"
     self assert: (content includesSubstring: "hello-logcap-probe")

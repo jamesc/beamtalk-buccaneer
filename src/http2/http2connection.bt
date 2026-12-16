@@ -60,10 +60,9 @@ sealed typed Value subclass: HTTP2Connection
   /// per entry, in bytes.
   class headerListSize: headers :: List(Tuple) -> Integer =>
     total := 0
-    headers
-      do: [:h :: Tuple |
-        total := total + (self entryBytes: (h at: 1)) + (self entryBytes: (h at: 2)) + 32
-      ]
+    headers do: [:h :: Tuple |
+      total := total + (self entryBytes: (h at: 1)) + (self entryBytes: (h at: 2)) + 32
+    ]
     total
 
   class entryBytes: value :: Object -> Integer =>
@@ -78,36 +77,27 @@ sealed typed Value subclass: HTTP2Connection
   applyRemoteSettings: params :: Dictionary(Symbol, Object) -> Tuple(HTTP2Connection, Integer) =>
     old := self remoteSettings initialWindowSize
     merged := self mergedRemote: params
-    conn := (self withRemoteSettings: merged) withSendHpack: (HPACK resize: self sendHpack newMax: (merged headerTableSize))
+    conn := (self withRemoteSettings: merged)
+      withSendHpack: (HPACK resize: self sendHpack newMax: (merged headerTableSize))
     {conn, (merged initialWindowSize) - old}
 
   /// Fold one params dict over the current remote settings.
   mergedRemote: params :: Dictionary(Symbol, Object) -> HTTP2Settings =>
     cur := self remoteSettings
-    hts := self
-      intParam: params
-      key: #header_table_size
-      fallback: cur headerTableSize
-    mcs := self
-      numParam: params
-      key: #max_concurrent_streams
-      fallback: cur maxConcurrentStreams
-    iws := self
-      intParam: params
-      key: #initial_window_size
-      fallback: cur initialWindowSize
-    mfs := self
-      intParam: params
-      key: #max_frame_size
-      fallback: cur maxFrameSize
-    mhls := self
-      numParam: params
-      key: #max_header_list_size
-      fallback: cur maxHeaderListSize
-    (((((HTTP2Settings new withHeaderTableSize: hts) withMaxConcurrentStreams: mcs) withInitialWindowSize: iws) withMaxFrameSize: mfs) withMaxHeaderListSize: mhls)
+    hts := self intParam: params key: #header_table_size fallback: cur headerTableSize
+    mcs := self numParam: params key: #max_concurrent_streams fallback: cur maxConcurrentStreams
+    iws := self intParam: params key: #initial_window_size fallback: cur initialWindowSize
+    mfs := self intParam: params key: #max_frame_size fallback: cur maxFrameSize
+    mhls := self numParam: params key: #max_header_list_size fallback: cur maxHeaderListSize
+    (((((HTTP2Settings new withHeaderTableSize: hts) withMaxConcurrentStreams: mcs)
+      withInitialWindowSize: iws)
+      withMaxFrameSize: mfs)
+      withMaxHeaderListSize: mhls)
 
   /// An Integer param or the fallback (the frame layer only stores Integers).
-  intParam: params :: Dictionary(Symbol, Object) key: key :: Symbol fallback: fallback :: Integer -> Integer =>
+  intParam: params :: Dictionary(Symbol, Object)
+    key: key :: Symbol
+    fallback: fallback :: Integer -> Integer =>
     (params includesKey: key) ifFalse: [^fallback]
     raw := params at: key
     raw match: [
@@ -116,7 +106,9 @@ sealed typed Value subclass: HTTP2Connection
     ]
 
   /// An Integer-or-Symbol param or the fallback.
-  numParam: params :: Dictionary(Symbol, Object) key: key :: Symbol fallback: fallback :: Integer | Symbol -> Integer | Symbol =>
+  numParam: params :: Dictionary(Symbol, Object)
+    key: key :: Symbol
+    fallback: fallback :: Integer | Symbol -> Integer | Symbol =>
     (params includesKey: key) ifFalse: [^fallback]
     raw := params at: key
     raw match: [
@@ -129,35 +121,32 @@ sealed typed Value subclass: HTTP2Connection
   /// a maxRequests breach, H2StreamError when maxConcurrentStreams
   /// is reached. Answers self when the stream may start.
   checkNewStream: sid :: Integer -> HTTP2Connection =>
-    sid isEven
-      ifTrue: [
-        H2ConnectionError signal: "Received invalid stream identifier" code: HTTP2Errors protocolError
+    sid isEven ifTrue: [
+      H2ConnectionError signal: "Received invalid stream identifier" code: HTTP2Errors protocolError
+    ]
+    (self maxRequests =:= 0) ifFalse: [
+      self streams count >= self maxRequests ifTrue: [
+        H2ConnectionError signal: "Connection count exceeded" code: HTTP2Errors refusedStream
       ]
-    (self maxRequests =:= 0)
-      ifFalse: [
-        self streams count >= self maxRequests
-          ifTrue: [
-            H2ConnectionError signal: "Connection count exceeded" code: HTTP2Errors refusedStream
-          ]
-      ]
+    ]
     limit := self localSettings maxConcurrentStreams
     overLimit := limit match: [
       #infinity -> false;
       n :: Integer -> self streams openCount >= n;
       _ -> false
     ]
-    overLimit
-      ifTrue: [
-        H2StreamError
-          signal: "Concurrent stream count exceeded"
-          code: HTTP2Errors refusedStream
-          streamId: sid
-      ]
+    overLimit ifTrue: [
+      H2StreamError
+        signal: "Concurrent stream count exceeded"
+        code: HTTP2Errors refusedStream
+        streamId: sid
+    ]
     self
 
   /// Record a stream process: insert the id and remember its monitor.
   withStreamMonitored: sid :: Integer pid: pid :: Pid ref: ref :: Reference -> HTTP2Connection =>
-    ((self withStreams: (self streams withInserted: sid pid: pid)) withMonitors: (self monitors at: ref put: sid))
+    ((self withStreams: (self streams withInserted: sid pid: pid))
+      withMonitors: (self monitors at: ref put: sid))
 
   /// Accept a stream whose process the actor has yet to spawn, so the
   /// rest of the same read already sees it as open.
@@ -165,15 +154,13 @@ sealed typed Value subclass: HTTP2Connection
     self withStreams: (self streams reserving: sid)
 
   /// Forget a stream by pid; unknown pids answer self.
-  withStreamDown: pid :: Pid -> HTTP2Connection =>
-    self withStreams: (self streams withDeleted: pid)
+  withStreamDown: pid :: Pid -> HTTP2Connection => self withStreams: (self streams withDeleted: pid)
 
   /// The stream id for a pid, or nil.
   streamIdFor: pid :: Pid -> Integer | Nil => self streams getStreamId: pid
 
   /// The stream id for a monitor ref, or nil.
-  streamIdForRef: ref :: Reference -> Integer | Nil =>
-    self monitors at: ref ifAbsent: [nil]
+  streamIdForRef: ref :: Reference -> Integer | Nil => self monitors at: ref ifAbsent: [nil]
 
   /// Forget a monitor ref (after its DOWN was handled).
   withMonitorForgotten: ref :: Reference -> HTTP2Connection =>
@@ -182,10 +169,9 @@ sealed typed Value subclass: HTTP2Connection
   /// Reject an overlong header block (RFC 9113 §6.10 guard).
   /// Answers the fragment when it fits.
   checkFragmentSize: fragment :: Binary -> Binary =>
-    fragment size > self maxHeaderBlockSize
-      ifTrue: [
-        H2ConnectionError signal: "Received overlong headers" code: HTTP2Errors protocolError
-      ]
+    fragment size > self maxHeaderBlockSize ifTrue: [
+      H2ConnectionError signal: "Received overlong headers" code: HTTP2Errors protocolError
+    ]
     fragment
 
   /// Queue a send blocked on the connection window: answers the
@@ -193,7 +179,11 @@ sealed typed Value subclass: HTTP2Connection
   /// newest first (Bandit prepends; release takes oldest first).
   /// A nil replyTo is a detached send: the stream process cast its final
   /// bytes and has nobody to wake (see hasPendingSend:).
-  queueSend: sid :: Integer rest: rest :: Binary endStream: end :: Boolean replyTo: r :: ReplyTo | Nil expiresAt: expiry :: Integer -> HTTP2Connection =>
+  queueSend: sid :: Integer
+    rest: rest :: Binary
+    endStream: end :: Boolean
+    replyTo: r :: ReplyTo | Nil
+    expiresAt: expiry :: Integer -> HTTP2Connection =>
     self withPendingSends: (self pendingSends addFirst: {sid, rest, end, r, expiry})
 
   /// Take every queued send, oldest first; the queue is emptied and
@@ -205,39 +195,36 @@ sealed typed Value subclass: HTTP2Connection
   takePendingSend: sid :: Integer -> Tuple(HTTP2Connection, Tuple | Nil) =>
     found := nil
     left := #()
-    self pendingSends
-      do: [:item :: Tuple |
-        ((item at: 1) =:= sid and: [
-          found isNil
-        ]) ifTrue: [found := item] ifFalse: [left := left add: item]
-      ]
+    self pendingSends do: [:item :: Tuple |
+      ((item at: 1) =:= sid and: [found isNil])
+        ifTrue: [found := item]
+        ifFalse: [left := left add: item]
+    ]
     {(self withPendingSends: left), found}
 
   /// Whether a send is queued for the stream (its response is still
   /// going out, so the stream is not finished even if its process is).
   hasPendingSend: sid :: Integer -> Boolean =>
-    (self pendingSends select: [:item :: Tuple |
-      (item at: 1) =:= sid
-    ]) isEmpty not
+    (self pendingSends select: [:item :: Tuple | (item at: 1) =:= sid]) isEmpty not
 
   /// The stream ids of expired detached sends (nil replyTo): nobody
   /// waits on them, so the connection resets their streams itself.
   expiredDetached: now :: Integer -> List(Integer) =>
-    ((self pendingSends select: [:item :: Tuple |
-      (item at: 5) <= now and: [(item at: 4) isNil]
-    ]) collect: [:item :: Tuple | item at: 1]) reversed
+    ((self pendingSends select: [:item :: Tuple | (item at: 5) <= now and: [(item at: 4) isNil]])
+      collect: [:item :: Tuple |
+        item at: 1
+      ]) reversed
 
   /// Split expired sends (expiresAt <= now) from live ones: answers
   /// {connection, expiredReplyTos oldest first}; live stays newest first.
   expireSends: now :: Integer -> Tuple(HTTP2Connection, List(ReplyTo)) =>
     live := #()
     dead := #()
-    self pendingSends
-      do: [:item :: Tuple |
-        ((item at: 5) <= now) ifTrue: [
-          dead := dead add: (item at: 4)
-        ] ifFalse: [live := live add: item]
-      ]
+    self pendingSends do: [:item :: Tuple |
+      ((item at: 5) <= now)
+        ifTrue: [dead := dead add: (item at: 4)]
+        ifFalse: [live := live add: item]
+    ]
     {(self withPendingSends: live), dead reversed}
 
   /// Record a reset at now; raises H2ConnectionError when intensity
@@ -246,13 +233,10 @@ sealed typed Value subclass: HTTP2Connection
     self resetIntensity =:= 0 ifTrue: [^self]
     cutoff := now - self resetPeriod
     recent := #()
-    self resetTimestamps do: [:t :: Integer |
-      t < cutoff ifFalse: [recent := recent add: t]
+    self resetTimestamps do: [:t :: Integer | t < cutoff ifFalse: [recent := recent add: t]]
+    recent size >= self resetIntensity ifTrue: [
+      H2ConnectionError signal: "Stream resets rate exceeded" code: HTTP2Errors enhanceYourCalm
     ]
-    recent size >= self resetIntensity
-      ifTrue: [
-        H2ConnectionError signal: "Stream resets rate exceeded" code: HTTP2Errors enhanceYourCalm
-      ]
     self withResetTimestamps: (recent addFirst: now)
 
   /// Decode one header block through the receive table: answers
@@ -266,10 +250,7 @@ sealed typed Value subclass: HTTP2Connection
   /// Encode response headers through the send table: answers
   /// {iodata, connection}.
   encodeHeaders: headers :: List(Tuple) -> Tuple =>
-    {io, table} := HPACK
-      encode: #store
-      headers: headers
-      table: self sendHpack
+    {io, table} := HPACK encode: #store headers: headers table: self sendHpack
     {io, (self withSendHpack: table)}
 
   /// The last stream id for GOAWAY.
@@ -279,7 +260,10 @@ sealed typed Value subclass: HTTP2Connection
   /// windows from the negotiated settings.
   withStreamOpened: sid :: Integer -> HTTP2Connection =>
     send := self remoteSettings initialWindowSize
-    ((self withStreamSendWindows: (self streamSendWindows at: sid put: send)) withStreamRecvWindows: (self streamRecvWindows at: sid put: (self localSettings initialWindowSize)))
+    ((self withStreamSendWindows: (self streamSendWindows at: sid put: send))
+      withStreamRecvWindows: (self streamRecvWindows
+        at: sid
+        put: (self localSettings initialWindowSize)))
 
   /// Forget a stream's windows, buffers and parked readers.
   withStreamForgotten: sid :: Integer -> HTTP2Connection =>
@@ -301,21 +285,17 @@ sealed typed Value subclass: HTTP2Connection
   markRespEnded: sid :: Integer -> HTTP2Connection =>
     self withRespEnded: (self respEnded at: sid put: true)
 
-  reqEndedFor: sid :: Integer -> Boolean =>
-    self reqEnded at: sid ifAbsent: [false]
+  reqEndedFor: sid :: Integer -> Boolean => self reqEnded at: sid ifAbsent: [false]
 
-  respEndedFor: sid :: Integer -> Boolean =>
-    self respEnded at: sid ifAbsent: [false]
+  respEndedFor: sid :: Integer -> Boolean => self respEnded at: sid ifAbsent: [false]
 
   /// Both sides ended: the stream is complete.
-  isComplete: sid :: Integer -> Boolean =>
-    (self reqEndedFor: sid) and: [self respEndedFor: sid]
+  isComplete: sid :: Integer -> Boolean => (self reqEndedFor: sid) and: [self respEndedFor: sid]
 
   withContentLength: sid :: Integer length: n :: Integer | Nil -> HTTP2Connection =>
     self withContentLengths: (self contentLengths at: sid put: n)
 
-  contentLengthFor: sid :: Integer -> Integer | Nil =>
-    self contentLengths at: sid ifAbsent: [nil]
+  contentLengthFor: sid :: Integer -> Integer | Nil => self contentLengths at: sid ifAbsent: [nil]
 
   /// Remember a stream the peer closed (END_STREAM with the response
   /// done, or RST_STREAM received).
@@ -339,7 +319,9 @@ sealed typed Value subclass: HTTP2Connection
     grown reversed rest reversed
 
   /// Buffer HEADERS for a stream: {headers, endStream}.
-  withHeadersBuffered: sid :: Integer headers: h :: List(Tuple) endStream: end :: Boolean -> HTTP2Connection =>
+  withHeadersBuffered: sid :: Integer
+    headers: h :: List(Tuple)
+    endStream: end :: Boolean -> HTTP2Connection =>
     self withHeadersBuffer: (self headersBuffer at: sid put: {h, end})
 
   /// Take buffered HEADERS, or nil.
@@ -350,9 +332,9 @@ sealed typed Value subclass: HTTP2Connection
 
   /// Append DATA to a stream's buffer: {bytes, endStream}.
   withDataBuffered: sid :: Integer data: d :: Binary endStream: end :: Boolean -> HTTP2Connection =>
-    prior :: Tuple(Binary, Boolean) := self dataBuffer at: sid ifAbsent: [
-      {(Binary fromBytes: #()), false}
-    ]
+    prior :: Tuple(Binary, Boolean) := self dataBuffer
+      at: sid
+      ifAbsent: [{(Binary fromBytes: #()), false}]
     {held, ended} := prior
     merged := {held concat: d, ended or: [end]}
     self withDataBuffer: (self dataBuffer at: sid put: merged)
@@ -360,21 +342,19 @@ sealed typed Value subclass: HTTP2Connection
   /// Take up to maxBytes from a stream's buffer: {conn, {data, drained,
   /// endStream}} where drained means the buffer is empty.
   takeBufferedData: sid :: Integer maxBytes: max :: Integer -> Tuple(HTTP2Connection, Tuple) =>
-    prior :: Tuple(Binary, Boolean) := self dataBuffer at: sid ifAbsent: [
-      {(Binary fromBytes: #()), false}
-    ]
+    prior :: Tuple(Binary, Boolean) := self dataBuffer
+      at: sid
+      ifAbsent: [{(Binary fromBytes: #()), false}]
     {bytes, done} := prior
-    bytes size <= max
-      ifTrue: [
-        ^{(self withDataBuffer: (self dataBuffer removeKey: sid)), {bytes, true, done}}
-      ]
+    bytes size <= max ifTrue: [
+      ^{(self withDataBuffer: (self dataBuffer removeKey: sid)), {bytes, true, done}}
+    ]
     head := bytes part: 0 size: max
     tail := bytes part: max size: (bytes size - max)
     {(self withDataBuffer: (self dataBuffer at: sid put: {tail, done})), {head, false, done}}
 
   /// Park a header reader; answer whether one was already parked.
-  hasHeaderReader: sid :: Integer -> Boolean =>
-    self headerReaders includesKey: sid
+  hasHeaderReader: sid :: Integer -> Boolean => self headerReaders includesKey: sid
 
   /// Park a reader or waiter token.
   withHeaderReader: sid :: Integer replyTo: r :: ReplyTo -> HTTP2Connection =>
@@ -402,16 +382,16 @@ sealed typed Value subclass: HTTP2Connection
   withBytesSent: sid :: Integer count: n :: Integer -> HTTP2Connection =>
     c := self withSendWindowSize: self sendWindowSize - n
     c
-      withStreamSendWindows: (c streamSendWindows at: sid put: ((c streamSendWindows at: sid ifAbsent: [
-        0
-      ]) - n))
+      withStreamSendWindows: (c streamSendWindows
+        at: sid
+        put: ((c streamSendWindows at: sid ifAbsent: [0]) - n))
 
   /// Grow a stream's send window (WINDOW_UPDATE or SETTINGS delta).
   withStreamWindowOpened: sid :: Integer increment: n :: Integer -> HTTP2Connection =>
     self
-      withStreamSendWindows: (self streamSendWindows at: sid put: ((self streamSendWindows at: sid ifAbsent: [
-        0
-      ]) + n))
+      withStreamSendWindows: (self streamSendWindows
+        at: sid
+        put: ((self streamSendWindows at: sid ifAbsent: [0]) + n))
 
   /// Whether growing every live stream's send window by delta would push
   /// one past the maximum (RFC 9113 §6.9.2: a connection error).

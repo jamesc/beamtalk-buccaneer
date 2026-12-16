@@ -66,7 +66,8 @@ TestCase subclass: HTTP2ConnectionTest
 
   testCheckNewStreamMaxRequests =>
     conn := ((HTTP2Connection default withMaxRequests: 1)
-      withStreams: (H2StreamCollection default withInserted: 1 pid: Pid current))
+      withStreams: (H2StreamCollection default withInserted: 1 pid: Pid current)
+    )
     caught := [conn checkNewStream: 3]
       on: H2ConnectionError
       do: [:e :: H2ConnectionError | e reason]
@@ -75,7 +76,8 @@ TestCase subclass: HTTP2ConnectionTest
   testCheckNewStreamConcurrentLimit =>
     settings := HTTP2Settings default withMaxConcurrentStreams: 1
     conn := ((HTTP2Connection default withLocalSettings: settings)
-      withStreams: (H2StreamCollection default withInserted: 1 pid: Pid current))
+      withStreams: (H2StreamCollection default withInserted: 1 pid: Pid current)
+    )
     caught := [conn checkNewStream: 3] on: H2StreamError do: [:e :: H2StreamError | e reason]
     self assert: caught equals: {7, 3}
     free := HTTP2Connection default checkNewStream: 3
@@ -108,7 +110,8 @@ TestCase subclass: HTTP2ConnectionTest
       rest: "one"
       endStream: false
       replyTo: t1
-      expiresAt: 999)
+      expiresAt: 999
+    )
     conn := conn queueSend: 3 rest: "three" endStream: true replyTo: t2 expiresAt: 999
     {conn2, items} := conn takePendingSends
     self assert: (items size) equals: 2
@@ -130,7 +133,8 @@ TestCase subclass: HTTP2ConnectionTest
       rest: "old"
       endStream: false
       replyTo: t1
-      expiresAt: 100)
+      expiresAt: 100
+    )
     conn := conn queueSend: 3 rest: "new" endStream: false replyTo: t2 expiresAt: 99999
     {conn2, dead} := conn expireSends: 500
     self assert: (dead size) equals: 1
@@ -149,8 +153,9 @@ TestCase subclass: HTTP2ConnectionTest
     kept := old withResetRecorded: 20000
     self assert: (kept resetTimestamps size) equals: 1
     limited := ((((HTTP2Connection default withResetIntensity: 2) withResetPeriod: 10000)
-      withResetRecorded: 1000)
-      withResetRecorded: 1001)
+      withResetRecorded: 1000
+    ) withResetRecorded: 1001
+    )
     caught := [limited withResetRecorded: 1002]
       on: H2ConnectionError
       do: [:e :: H2ConnectionError | e reason]

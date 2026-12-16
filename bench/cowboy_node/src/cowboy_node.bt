@@ -11,12 +11,11 @@ sealed typed Object subclass: CowboyNode
     HTTPServer
       start: port
       handler: [:req |
-        HTTPResponse
-          new: #{
-            #status => 200,
-            #headers => #(#("content-type", "text/plain")),
-            #body => "hello world"
-          }
+        HTTPResponse new: #{
+          #status => 200,
+          #headers => #(#("content-type", "text/plain")),
+          #body => "hello world"
+        }
       ]
 
   class port: srv :: HTTPServer -> Integer => srv port

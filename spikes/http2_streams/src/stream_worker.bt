@@ -42,7 +42,5 @@ typed Actor subclass: StreamWorker
         ifTrue: [proxy sendData: self.sid data: self.data]
         ifFalse: [proxy readData: self.sid]
     ]
-      ensure: [
-        proxy stop
-      ]
+      ensure: [proxy stop]
     answer

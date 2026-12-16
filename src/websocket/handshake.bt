@@ -8,8 +8,8 @@
 typed Object subclass: Handshake
 
   class sealed run: ex :: Exchange
-    config: config :: BuccaneerConfig
-    options: upgradeOpts :: Dictionary -> Result(Object, String) =>
+      config: config :: BuccaneerConfig
+      options: upgradeOpts :: Dictionary -> Result(Object, String) =>
     validation := UpgradeValidation validate: ex
     validation isError ifTrue: [^Result error: validation error]
     compress := self serverCompress: config upgradeOpts: upgradeOpts
@@ -24,14 +24,14 @@ typed Object subclass: Handshake
   /// (Bandit: connection `compress` and per-upgrade `compress`, the
   /// latter defaulting to true).
   class sealed serverCompress: config :: BuccaneerConfig
-    upgradeOpts: upgradeOpts :: Dictionary -> Boolean =>
+      upgradeOpts: upgradeOpts :: Dictionary -> Boolean =>
     server := config websocket at: #compress ifAbsent: [false]
     upgrade := upgradeOpts at: #compress ifAbsent: [true]
     (server =:= true) and: [upgrade =:= true]
 
   class sealed negotiate: ex :: Exchange
-    config: config :: BuccaneerConfig
-    upgradeOpts: upgradeOpts :: Dictionary -> Tuple =>
+      config: config :: BuccaneerConfig
+      upgradeOpts: upgradeOpts :: Dictionary -> Tuple =>
     serverDeflate := config websocket at: #deflateOptions ifAbsent: [#{}]
     deflateOpts := #{
       #level => (self deflateOpt: upgradeOpts server: serverDeflate name: #level default: #default),
@@ -40,19 +40,21 @@ typed Object subclass: Handshake
         deflateOpt: upgradeOpts
         server: serverDeflate
         name: #strategy
-        default: #default),
+        default: #default
+      ),
       #maxInflateRatio => (upgradeOpts
         at: #maxInflateRatio
-        ifAbsent: [config websocket at: #maxInflateRatio ifAbsent: [25]])
+        ifAbsent: [config websocket at: #maxInflateRatio ifAbsent: [25]]
+      )
     }
     PermessageDeflate negotiate: (self requestedExtensions: ex) options: deflateOpts
 
   /// A per-upgrade deflate option, falling back to the server's
   /// #deflateOptions section and then the default.
   class sealed deflateOpt: upgradeOpts :: Dictionary
-    server: serverDeflate :: Object
-    name: key :: Symbol
-    default: value :: Object -> Object =>
+      server: serverDeflate :: Object
+      name: key :: Symbol
+      default: value :: Object -> Object =>
     (upgradeOpts at: key ifAbsent: [nil]) notNil ifTrue: [^upgradeOpts at: key]
     (serverDeflate isKindOf: Dictionary) ifFalse: [^value]
     serverDeflate at: key ifAbsent: [value]
@@ -66,7 +68,8 @@ typed Object subclass: Handshake
         ((Headers stringOrOpaque: (h at: 2)) match: [
           s :: String -> Headers splitList: s;
           _ -> #()
-        ]) do: [:item | offered := offered add: (self extension: item)]
+        ]
+        ) do: [:item | offered := offered add: (self extension: item)]
       ]
     ]
     offered
@@ -87,8 +90,8 @@ typed Object subclass: Handshake
     {name, params}
 
   class sealed sendHandshake: ex :: Exchange
-    compress: compress :: Object
-    params: params :: List -> Result(Nil, Object) =>
+      compress: compress :: Object
+      params: params :: List -> Result(Nil, Object) =>
     key := Headers getHeader: ex headers name: "sec-websocket-key"
     keyString := (Headers stringOrOpaque: key) match: [
       s :: String -> s;

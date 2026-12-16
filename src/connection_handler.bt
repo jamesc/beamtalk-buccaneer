@@ -38,9 +38,9 @@ typed Handler subclass: ConnectionHandler
   /// would cost a re-arm and a wakeup per connection. With nothing read
   /// yet (an idle client) the handler waits for data.
   startHttp1: sock :: Socket
-    config: config :: BuccaneerConfig
-    handler: handler :: ExchangeHandlerLike
-    data: data :: Binary -> HandlerResult =>
+      config: config :: BuccaneerConfig
+      handler: handler :: ExchangeHandlerLike
+      data: data :: Binary -> HandlerResult =>
     BuccaneerTelemetry noteRequestsTraced
     http1 := HTTP1Handler
       config: config
@@ -73,9 +73,9 @@ typed Handler subclass: ConnectionHandler
   /// protocol value, starting with any bytes the sniff read after the
   /// client preface.
   h2Start: sock :: Socket
-    config: config :: BuccaneerConfig
-    handler: handler :: ExchangeHandlerLike
-    data: data :: Binary -> HandlerResult =>
+      config: config :: BuccaneerConfig
+      handler: handler :: ExchangeHandlerLike
+      data: data :: Binary -> HandlerResult =>
     proto := HTTP2Protocol begin: config handler: handler connData: (SocketHelpers connData: sock)
     sock send: proto initialSettingsBytes
     data isEmpty ifTrue: [^HandlerResult continue: proto]
@@ -282,16 +282,16 @@ typed Handler subclass: ConnectionHandler
 
   /// Send the response head; answers #sent.
   h2SendHeaders: sid :: Integer
-    status: status :: Integer
-    headers: headers :: List(Tuple)
-    endStream: end :: Boolean -> Object =>
+      status: status :: Integer
+      headers: headers :: List(Tuple)
+      endStream: end :: Boolean -> Object =>
     proto := self h2Protocol
     self h2CheckLive: sid proto: proto
-    {
-      bytes,
-      _ended,
-      proto2
-    } := proto sendHeadersFor: sid status: status headers: headers endStream: end
+    {bytes, _ended, proto2} := proto
+      sendHeadersFor: sid
+      status: status
+      headers: headers
+      endStream: end
     self h2Store: proto2
     self h2SendBytes: bytes socket: self socket
     #sent
@@ -327,9 +327,9 @@ typed Handler subclass: ConnectionHandler
   /// send instead of two of each. Parks like h2SendBinary: when the
   /// windows are short.
   h2SendResponse: sid :: Integer
-    block: hbf :: Binary
-    data: data :: Binary
-    endStream: end :: Boolean -> Object =>
+      block: hbf :: Binary
+      data: data :: Binary
+      endStream: end :: Boolean -> Object =>
     proto := self h2Protocol
     self h2CheckLive: sid proto: proto
     {kind, payload, proto2} := proto sendResponseFor: sid block: hbf data: data endStream: end
@@ -461,21 +461,20 @@ typed Handler subclass: ConnectionHandler
 
   /// Spawn (monitored) a StreamProcess per new stream id.
   h2SpawnAll: spawns :: List(Integer)
-    proto: proto :: HTTP2Protocol
-    socket: sock :: Socket -> HTTP2Protocol =>
+      proto: proto :: HTTP2Protocol
+      socket: sock :: Socket -> HTTP2Protocol =>
     acc := proto
     spawns do: [:sid :: Integer |
       // A stream reset earlier in the same read lost its reservation.
-      (acc streamState: sid) =:= #reserved ifTrue: [
-        acc := self h2SpawnOne: sid proto: acc socket: sock
-      ]
+      (acc streamState: sid) =:= #reserved
+        ifTrue: [acc := self h2SpawnOne: sid proto: acc socket: sock]
     ]
     acc
 
   /// Spawn one stream process and record its monitor.
   h2SpawnOne: sid :: Integer
-    proto: proto :: HTTP2Protocol
-    socket: sock :: Socket -> HTTP2Protocol =>
+      proto: proto :: HTTP2Protocol
+      socket: sock :: Socket -> HTTP2Protocol =>
     // The HEADERS that opened the stream are buffered by now: hand them
     // to the stream process with its transport, so it need not call back
     // for them.

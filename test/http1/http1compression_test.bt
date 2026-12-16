@@ -17,20 +17,19 @@ TestCase subclass: HTTP1CompressionTest
     client := ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: (self portOf: srv)
-      with: #(#binary, {#packet, #raw}, {#active, false})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, false})
+    ) unwrap
     lines := extra inject: "" into: [:acc :h | acc ++ (h at: 1) ++ ": " ++ (h at: 2) ++ "\r\n"]
     (Erlang gen_tcp)
       send: client
-      with: "GET "
-        ++ path
-        ++ " HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n"
-        ++ lines
+      with: "GET " ++ path ++ " HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n" ++ lines
         ++ "\r\n"
     raw := self readToClose: client acc: (Binary fromBytes: #())
     (Erlang gen_tcp) close: client
     self parse: raw
 
-  get: path on: srv accept: coding => self get: path on: srv headers: #({"accept-encoding", coding})
+  get: path on: srv accept: coding =>
+    self get: path on: srv headers: #({"accept-encoding", coding})
 
   readToClose: client acc: acc =>
     got := (Erlang gen_tcp) recv: client with: 0 with: 2000
@@ -47,9 +46,8 @@ TestCase subclass: HTTP1CompressionTest
       i := line indexOf: ": "
       {(line take: i - 1) asciiLowercase, (line drop: i + 1)}
     ]
-    chunked := headers anySatisfy: [:h |
-      (h at: 1) =:= "transfer-encoding" and: [(h at: 2) =:= "chunked"]
-    ]
+    chunked := headers
+      anySatisfy: [:h | (h at: 1) =:= "transfer-encoding" and: [(h at: 2) =:= "chunked"]]
     body := chunked ifTrue: [self dechunk: rest acc: (Binary fromBytes: #())] ifFalse: [rest]
     #{#status => status, #headers => headers, #body => body}
 
@@ -67,7 +65,8 @@ TestCase subclass: HTTP1CompressionTest
     ((resp at: #headers) select: [:h | (h at: 1) =:= name]) collect: [:h | h at: 2]
 
   /// Bytes off the wire are a Binary; the routes' body is a String.
-  assertBigBody: bytes => self assert: bytes asStringUnchecked equals: CompressionRoutes bigBody
+  assertBigBody: bytes =>
+    self assert: bytes asStringUnchecked equals: CompressionRoutes bigBody
 
   assertEncoded: resp as: coding length: length =>
     self assert: (resp at: #status) equals: 200

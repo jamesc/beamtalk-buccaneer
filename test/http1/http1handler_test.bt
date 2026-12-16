@@ -14,7 +14,8 @@ TestCase subclass: HTTP1HandlerTest
       baseline: (ProcessDictionary keys)
       connData: {false, {127, 0, 0, 1}}
 
-  configWith: handler -> BuccaneerConfig => BuccaneerConfig from: #{#handler => handler}
+  configWith: handler -> BuccaneerConfig =>
+    BuccaneerConfig from: #{#handler => handler}
 
   stateOf: result -> HTTP1Handler =>
     result state match: [
@@ -30,7 +31,8 @@ TestCase subclass: HTTP1HandlerTest
     h := self handlerWith: config handler: handler
     {(h serve: (Binary fromBytes: #()) socket: (pair at: 1)), pair}
 
-  getHead => "GET /hello HTTP/1.1" ++ self nl ++ "host: example.com" ++ self nl ++ self nl
+  getHead =>
+    "GET /hello HTTP/1.1" ++ self nl ++ "host: example.com" ++ self nl ++ self nl
 
   testServeOk =>
     handler := [:ex | ex sendResp: 200 headers: #() body: "hi"]
@@ -52,10 +54,7 @@ TestCase subclass: HTTP1HandlerTest
     Loopback close: pair
 
   testServeErrorCloses =>
-    {
-      result,
-      pair
-    } := self
+    {result, pair} := self
       serveHead: "GARBAGE" ++ self nl ++ self nl
       handler: [:ex | ex sendResp: 200 headers: #() body: ""]
     self assert: result kind equals: #close
@@ -75,10 +74,7 @@ TestCase subclass: HTTP1HandlerTest
     Loopback close: pair
 
   testHttp10Closes =>
-    {
-      result,
-      pair
-    } := self
+    {result, pair} := self
       serveHead: "GET / HTTP/1.0" ++ self nl ++ self nl
       handler: [:ex | ex sendResp: 200 headers: #() body: ""]
     self assert: result kind equals: #close
@@ -87,10 +83,9 @@ TestCase subclass: HTTP1HandlerTest
     Loopback close: pair
 
   testClearsDictionary =>
-    {
-      result,
-      pair
-    } := self serveHead: self getHead handler: [:ex | ex sendResp: 200 headers: #() body: ""]
+    {result, pair} := self
+      serveHead: self getHead
+      handler: [:ex | ex sendResp: 200 headers: #() body: ""]
     self assert: result kind equals: #continue
     left := (ProcessDictionary keys) select: [:k |
       k match: [
@@ -121,7 +116,9 @@ TestCase subclass: HTTP1HandlerTest
     self assert: (ProcessDictionary at: #bt4982Added) isNil
     self assert: (ProcessDictionary at: {#bt4982Tuple, 3}) isNil
     self assert: (ProcessDictionary at: HTTP1Socket sentKey) isNil
-    self assert: (ProcessDictionary at: {#catalina_exception_emitted, 4}) equals: true
+    self
+      assert: (ProcessDictionary at: {#catalina_exception_emitted, 4})
+      equals: true
     self
       assert: (ProcessDictionary at: {#beamtalk_primitive, #tagged_class_dispatch, #Bt4982Class})
       equals: 5
@@ -134,10 +131,7 @@ TestCase subclass: HTTP1HandlerTest
   /// an empty buffer.
   testServePipelinedNonUtf8Tail =>
     handler := [:ex | ex sendResp: 200 headers: #() body: ""]
-    {
-      result,
-      pair
-    } := self
+    {result, pair} := self
       serveHead: #(self getHead, (Binary fromBytes: #(255, 254, 13, 10, 13, 10)))
       handler: handler
     self assert: result kind equals: #close

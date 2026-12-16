@@ -73,7 +73,8 @@ typed TestCase subclass: StreamMonitorSpikeTest
       assert: (answer match: [
         {#error, kind, _m} -> kind =:= #actor_dead;
         _ -> false
-      ])
+      ]
+      )
     s stop
     nil
 

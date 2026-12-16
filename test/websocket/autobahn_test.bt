@@ -27,13 +27,13 @@ TestCase subclass: AutobahnTest
     sock := TestSock new withInAnswer: #echo
     srv := (Buccaneer
       start: #{#port => 0, #websocket => #{#compress => true, #maxFrameSize => 20000000}}
-      handler: [:ex | ex upgradeToWebSocket: sock options: #{}]) unwrap
+      handler: [:ex | ex upgradeToWebSocket: sock options: #{}]
+    ) unwrap
     failures := #()
     stopped := nil
     // The listener stops on every exit path, including a failed batch.
-    [failures := self runBatches: backend dir: dir port: (self portOf: srv)] ensure: [
-      stopped := srv stop: 5000
-    ]
+    [failures := self runBatches: backend dir: dir port: (self portOf: srv)]
+      ensure: [stopped := srv stop: 5000]
     self assert: stopped isOk
     self assert: failures equals: #()
 
@@ -50,7 +50,9 @@ TestCase subclass: AutobahnTest
         writeAll: spec
         contents: (self
           specJson: cases
-          outdir: (backend =:= #docker ifTrue: ["./reports"] ifFalse: [sub]))) unwrap
+          outdir: (backend =:= #docker ifTrue: ["./reports"] ifFalse: [sub])
+        )
+      ) unwrap
       out := backend =:= #docker
         ifTrue: [
           (Erlang os)
@@ -60,12 +62,8 @@ TestCase subclass: AutobahnTest
       // On failure the message carries the tail of wstest's output (stdout
       // and stderr), so CI shows why it exited non-zero.
       (out asString includesSubstring: "EXIT:0") ifFalse: [
-        self
-          fail: "wstest did not exit 0 for cases "
-            ++ (cases join: ",")
-            ++ "\n"
-            ++ (self exitHint: out asString)
-            ++ (self tailOf: out asString)
+        self fail: "wstest did not exit 0 for cases " ++ (cases join: ",") ++ "\n"
+          ++ (self exitHint: out asString) ++ (self tailOf: out asString)
       ]
       (self failuresIn: sub) do: [:k | failures := failures add: k]
     ]
@@ -76,13 +74,11 @@ TestCase subclass: AutobahnTest
   /// which is what wstest does when a pattern matches no case.
   exitHint: text :: String -> String =>
     (text includesSubstring: "EXIT:137") ifTrue: [
-      ^"wstest was killed (exit 137): out of memory at the "
-        ++ self memoryLimit
+      ^"wstest was killed (exit 137): out of memory at the " ++ self memoryLimit
         ++ " container cap (BT-4992)\n"
     ]
     (text includesSubstring: "EXIT:124") ifTrue: [
-      ^"wstest timed out (exit 124): no progress for "
-        ++ self batchTimeout asString
+      ^"wstest timed out (exit 124): no progress for " ++ self batchTimeout asString
         ++ "s; does the case pattern match any case?\n"
     ]
     ""
@@ -102,29 +98,30 @@ TestCase subclass: AutobahnTest
     v match: [
       s :: String -> #(s split: ",");
       l :: List -> #(l asString split: ",");
-      _ -> #(
-        #("1.*"),
-        #("2.*"),
-        #("3.*"),
-        #("4.*"),
-        #("5.*"),
-        #("6.*"),
-        #("7.*"),
-        #("9.*"),
-        #("10.*"),
-        #("12.1.*"),
-        #("12.2.*"),
-        #("12.3.*"),
-        #("12.4.*"),
-        #("12.5.*"),
-        #("13.1.*"),
-        #("13.2.*"),
-        #("13.3.*"),
-        #("13.4.*"),
-        #("13.5.*"),
-        #("13.6.*"),
-        #("13.7.*")
-      )
+      _ ->
+        #(
+          #("1.*"),
+          #("2.*"),
+          #("3.*"),
+          #("4.*"),
+          #("5.*"),
+          #("6.*"),
+          #("7.*"),
+          #("9.*"),
+          #("10.*"),
+          #("12.1.*"),
+          #("12.2.*"),
+          #("12.3.*"),
+          #("12.4.*"),
+          #("12.5.*"),
+          #("13.1.*"),
+          #("13.2.*"),
+          #("13.3.*"),
+          #("13.4.*"),
+          #("13.5.*"),
+          #("13.6.*"),
+          #("13.7.*")
+        )
     ]
 
   /// The last 4000 characters of text.
@@ -144,9 +141,11 @@ TestCase subclass: AutobahnTest
   /// naming both options.
   backend -> Symbol =>
     dockerFound := (((Erlang os) cmd: "command -v docker; echo EXIT:$?") asString
-      includesSubstring: "EXIT:0")
+      includesSubstring: "EXIT:0"
+    )
     localFound := (((Erlang os) cmd: "command -v wstest; echo EXIT:$?") asString
-      includesSubstring: "EXIT:0")
+      includesSubstring: "EXIT:0"
+    )
     (dockerFound or: [localFound]) ifFalse: [
       self fail: "autobahn needs docker or wstest (pipx install autobahntestsuite) with AUTOBAHN=1"
     ]
@@ -157,12 +156,8 @@ TestCase subclass: AutobahnTest
   /// `excludedCases`. Built by hand: the keys are not valid Beamtalk
   /// symbols.
   specJson: cases :: List outdir: outdir :: String -> String =>
-    "\{""outdir"": """
-      ++ outdir
-      ++ """, ""cases"": ["
-      ++ (self quoted: cases)
-      ++ "], ""exclude-cases"": ["
-      ++ (self quoted: self excludedCases)
+    "\{""outdir"": """ ++ outdir ++ """, ""cases"": [" ++ (self quoted: cases)
+      ++ "], ""exclude-cases"": [" ++ (self quoted: self excludedCases)
       ++ "], ""exclude-agent-cases"": \{}}"
 
   /// Cases skipped on purpose. 6.1.2 sends zero-byte non-fin
@@ -171,7 +166,8 @@ TestCase subclass: AutobahnTest
   /// result"; its autobahn workflow runs every other case).
   excludedCases -> List => #("6.1.2")
 
-  quoted: cases :: List -> String => (cases collect: [:c | """" ++ c ++ """"]) join: ", "
+  quoted: cases :: List -> String =>
+    (cases collect: [:c | """" ++ c ++ """"]) join: ", "
 
   /// One wstest in a memory-capped container (swap off, so a runaway is
   /// killed at the cap instead of swapping), under a timeout. Each batch
@@ -179,39 +175,22 @@ TestCase subclass: AutobahnTest
   /// make the next one fail with "name already in use"; `-k` kills
   /// docker if SIGTERM does not end it.
   dockerCmd: spec :: String
-    reports: reports :: String
-    name: name :: String
-    port: port :: Integer -> String =>
-    "timeout -k 10 "
-      ++ self batchTimeout asString
-      ++ " docker run --rm --memory="
-      ++ self memoryLimit
-      ++ " --memory-swap="
-      ++ self memoryLimit
-      ++ " -v "
-      ++ spec
-      ++ ":/fuzzingclient.json"
-      ++ " -v "
-      ++ reports
-      ++ ":/reports"
-      ++ " --add-host=host.docker.internal:host-gateway"
-      ++ " --name "
-      ++ name
+      reports: reports :: String
+      name: name :: String
+      port: port :: Integer -> String =>
+    "timeout -k 10 " ++ self batchTimeout asString ++ " docker run --rm --memory="
+      ++ self memoryLimit ++ " --memory-swap=" ++ self memoryLimit ++ " -v " ++ spec
+      ++ ":/fuzzingclient.json" ++ " -v " ++ reports ++ ":/reports"
+      ++ " --add-host=host.docker.internal:host-gateway" ++ " --name " ++ name
       ++ " crossbario/autobahn-testsuite"
-      ++ " wstest --mode fuzzingclient -w ws://host.docker.internal:"
-      ++ port asString
+      ++ " wstest --mode fuzzingclient -w ws://host.docker.internal:" ++ port asString
       ++ " 2>&1; echo EXIT:$?"
 
   /// Run the local wstest against the same spec; outdir is absolute so
   /// reports land in the batch's directory exactly as with docker.
   localCmd: spec :: String port: port :: Integer -> String =>
-    "timeout "
-      ++ self batchTimeout asString
-      ++ " wstest --mode fuzzingclient --spec "
-      ++ spec
-      ++ " -w ws://127.0.0.1:"
-      ++ port asString
-      ++ " 2>&1; echo EXIT:$?"
+    "timeout " ++ self batchTimeout asString ++ " wstest --mode fuzzingclient --spec " ++ spec
+      ++ " -w ws://127.0.0.1:" ++ port asString ++ " 2>&1; echo EXIT:$?"
 
   /// Cases whose behavior pair is not (OK|NON-STRICT|INFORMATIONAL,
   /// OK|INFORMATIONAL).

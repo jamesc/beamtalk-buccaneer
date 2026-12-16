@@ -15,7 +15,8 @@ sealed Object subclass: H2Client
     ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#packet, #raw}, {#active, false})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, false})
+    ) unwrap
 
   /// TLS connect offering `alpn` protocols (verify off, like TlsTest).
   /// OTP takes the client protocols as `alpn_advertised_protocols`.
@@ -29,7 +30,8 @@ sealed Object subclass: H2Client
         {#active, false},
         {#verify, #verify_none},
         {#alpn_advertised_protocols, protocols}
-      )) unwrap
+      )
+    ) unwrap
 
   /// The negotiated ALPN protocol of a TLS socket, as a String.
   class negotiated: sock =>
@@ -37,33 +39,9 @@ sealed Object subclass: H2Client
 
   /// The 24-byte client connection preface magic.
   class magic =>
-    Binary
-      fromBytes: #(
-        80,
-        82,
-        73,
-        32,
-        42,
-        32,
-        72,
-        84,
-        84,
-        80,
-        47,
-        50,
-        46,
-        48,
-        13,
-        10,
-        13,
-        10,
-        83,
-        77,
-        13,
-        10,
-        13,
-        10
-      )
+    Binary fromBytes: #(
+      80, 82, 73, 32, 42, 32, 72, 84, 84, 80, 47, 50, 46, 48, 13, 10, 13, 10, 83, 77, 13, 10, 13, 10
+    )
 
   /// A fresh HPACK table pair: {encoder, decoder}.
   class tables => {(HPACK newTable: 4096), (HPACK newTable: 4096)}
@@ -137,10 +115,12 @@ sealed Object subclass: H2Client
     nil
 
   /// Exactly n bytes over TCP (raises on timeout or close).
-  class recvBytes: sock count: n => ((Erlang gen_tcp) recv: sock with: n with: 5000) unwrap
+  class recvBytes: sock count: n =>
+    ((Erlang gen_tcp) recv: sock with: n with: 5000) unwrap
 
   /// Exactly n bytes over TLS.
-  class recvBytesTls: sock count: n => ((Erlang ssl) recv: sock with: n with: 5000) unwrap
+  class recvBytesTls: sock count: n =>
+    ((Erlang ssl) recv: sock with: n with: 5000) unwrap
 
   /// Serialize and send one frame (splits past maxFrameSize).
   class sendFrame: sock frame: frame =>
@@ -156,13 +136,8 @@ sealed Object subclass: H2Client
   class recvFrame: sock =>
     head := self recvBytes: sock count: 9
     head match: [
-      <<
-        length:24,
-        _kind:8,
-        _flags:8,
-        _r:1,
-        _sid:31
-      >> -> self recvPayload: sock head: head length: length;
+      <<length:24, _kind:8, _flags:8, _r:1, _sid:31>> ->
+        self recvPayload: sock head: head length: length;
       _ -> Error signal: "short frame header"
     ]
 
@@ -170,13 +145,8 @@ sealed Object subclass: H2Client
   class recvFrameTls: sock =>
     head := self recvBytesTls: sock count: 9
     head match: [
-      <<
-        length:24,
-        _kind:8,
-        _flags:8,
-        _r:1,
-        _sid:31
-      >> -> self recvPayloadTls: sock head: head length: length;
+      <<length:24, _kind:8, _flags:8, _r:1, _sid:31>> ->
+        self recvPayloadTls: sock head: head length: length;
       _ -> Error signal: "short frame header"
     ]
 
@@ -223,13 +193,12 @@ sealed Object subclass: H2Client
     Binary fromBytes: #((n bitShift: -16) bitAnd: 255, (n bitShift: -8) bitAnd: 255, n bitAnd: 255)
 
   class bytes31: n =>
-    Binary
-      fromBytes: #(
-        (n bitShift: -24) bitAnd: 127,
-        (n bitShift: -16) bitAnd: 255,
-        (n bitShift: -8) bitAnd: 255,
-        n bitAnd: 255
-      )
+    Binary fromBytes: #(
+      (n bitShift: -24) bitAnd: 127,
+      (n bitShift: -16) bitAnd: 255,
+      (n bitShift: -8) bitAnd: 255,
+      n bitAnd: 255
+    )
 
   /// Read one frame as {type, flags, streamId, payload}.
   class recvRawTls: sock =>
@@ -302,7 +271,8 @@ sealed Object subclass: H2Client
     self
       sendFrameTls: sock
       frame: (((H2Goaway new withLastStreamId: l) withErrorCode: c)
-        withDebugData: (Binary fromBytes: #()))
+        withDebugData: (Binary fromBytes: #())
+      )
     nil
 
   class sendPingTls: sock payload: p =>
@@ -361,7 +331,8 @@ sealed Object subclass: H2Client
     {f streamId, f endStream, (cooked at: 1), (cooked at: 2)}
 
   /// Read DATA frames until END_STREAM, concatenating. Answers {sid, data}.
-  class recvBodyTls: sock => self recvBodyTls: sock sid: nil acc: (Binary fromBytes: #())
+  class recvBodyTls: sock =>
+    self recvBodyTls: sock sid: nil acc: (Binary fromBytes: #())
 
   class recvBodyTls: sock sid: want acc: acc =>
     frame := self recvFrameTls: sock

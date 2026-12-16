@@ -51,7 +51,8 @@ TestCase subclass: ReadBufferTest
   serve: catalina =>
     (Buccaneer
       start: (self config: catalina)
-      handler: [:ex | ex sendResp: 200 headers: #() body: "ok"]) unwrap
+      handler: [:ex | ex sendResp: 200 headers: #() body: "ok"]
+    ) unwrap
 
   portOf: srv => (srv listenerInfo unwrap) at: 2
 
@@ -59,12 +60,12 @@ TestCase subclass: ReadBufferTest
     ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#packet, #raw}, {#active, false})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, false})
+    ) unwrap
 
   /// A GET whose cookie header is `n` bytes.
   get: n =>
-    "GET / HTTP/1.1\r\nhost: x\r\ncookie: "
-      ++ ((Erlang binary) copy: "c" with: n) asStringUnchecked
+    "GET / HTTP/1.1\r\nhost: x\r\ncookie: " ++ ((Erlang binary) copy: "c" with: n) asStringUnchecked
       ++ "\r\n\r\n"
 
   roundTrip: client request: req =>
@@ -132,30 +133,30 @@ TestCase subclass: ReadBufferTest
 
   // === TLS ===
   tlsServe =>
-    (Buccaneer
-      start: #{
-        #port => 0,
-        #scheme => #https,
-        #certfile => "test/fixtures/cert.pem",
-        #keyfile => "test/fixtures/key.pem",
-        #handler => [:ex |
-          ex readAll: 1000000
-          ex sendResp: 200 headers: #() body: "ok"
-        ]
-      }) unwrap
+    (Buccaneer start: #{
+      #port => 0,
+      #scheme => #https,
+      #certfile => "test/fixtures/cert.pem",
+      #keyfile => "test/fixtures/key.pem",
+      #handler => [:ex |
+        ex readAll: 1000000
+        ex sendResp: 200 headers: #() body: "ok"
+      ]
+    }
+    ) unwrap
 
   tlsConnect: port =>
     ((Erlang ssl)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#packet, #raw}, {#active, false}, {#verify, #verify_none})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, false}, {#verify, #verify_none})
+    ) unwrap
 
   tlsRoundTrip: client request: req =>
     (Erlang ssl) send: client with: req
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
-      head := head concat: (((Erlang ssl) recv: client with: 1 with: 2000) unwrap)
-    ]
+    [(head includesSubstring: "\r\n\r\n") not]
+      whileTrue: [head := head concat: (((Erlang ssl) recv: client with: 1 with: 2000) unwrap)]
     ((Erlang ssl) recv: client with: 2 with: 2000) unwrap
 
   testTlsConnectionStartsSmall =>
@@ -181,7 +182,8 @@ TestCase subclass: ReadBufferTest
     self
       tlsRoundTrip: client
       request: ("POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 65536\r\n\r\n"
-        ++ body asStringUnchecked)
+        ++ body asStringUnchecked
+      )
     self assert: (ServerSocket bufferOfTls: client) >= 16384
     (Erlang ssl) close: client
     self assert: (srv stop: 5000) isOk
@@ -206,9 +208,8 @@ TestCase subclass: ReadBufferTest
   testWebSocketReadsGrowTheBuffer =>
     srv := (Buccaneer
       start: #{#port => 0}
-      handler: [:ex |
-        ex upgradeToWebSocket: (TestSock new withInAnswer: #echo) options: #{}
-      ]) unwrap
+      handler: [:ex | ex upgradeToWebSocket: (TestSock new withInAnswer: #echo) options: #{}]
+    ) unwrap
     client := WebSocketClient connect: (self portOf: srv)
     WebSocketClient handshake: client
     payload := (Erlang binary) copy: "w" with: 20000

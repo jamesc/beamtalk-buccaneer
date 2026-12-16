@@ -22,11 +22,10 @@ Object subclass: Hello
 
   /// Start the example server on `port` and answer it.
   class startOn: port :: Integer -> ServerSupervisor =>
-    started := Buccaneer
-      start: #{
-        #port => port,
-        #handler => [:ex | ex sendResp: 200 headers: #() body: ("hello " ++ ex path)]
-      }
+    started := Buccaneer start: #{
+      #port => port,
+      #handler => [:ex | ex sendResp: 200 headers: #() body: ("hello " ++ ex path)]
+    }
     started unwrap
 
   /// Start the server on port 4000 and serve until interrupted.

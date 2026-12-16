@@ -19,18 +19,12 @@ TestCase subclass: PipelineTest
 
   nl -> String => "\r\n"
 
-  getHead => "GET /hello?name=x HTTP/1.1" ++ self nl ++ "host: example.com" ++ self nl ++ self nl
+  getHead =>
+    "GET /hello?name=x HTTP/1.1" ++ self nl ++ "host: example.com" ++ self nl ++ self nl
 
   postHead: body =>
-    "POST /p HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: "
-      ++ (Erlang erlang byte_size: body) printString
-      ++ self nl
-      ++ self nl
-      ++ body
+    "POST /p HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: "
+      ++ (Erlang erlang byte_size: body) printString ++ self nl ++ self nl ++ body
 
   /// Run one request on `pair` (whose head the caller already sent).
   /// Answers the Result; handler errors are re-signalled.
@@ -78,10 +72,9 @@ TestCase subclass: PipelineTest
     Loopback close: pair
 
   testFinishForgetsState =>
-    {
-      result,
-      pair
-    } := self serveHead: self getHead handler: [:ex | ex sendResp: 200 headers: #() body: ""]
+    {result, pair} := self
+      serveHead: self getHead
+      handler: [:ex | ex sendResp: 200 headers: #() body: ""]
     self assert: result isOk
     self assertNoExchangeState
     Loopback close: pair
@@ -91,19 +84,11 @@ TestCase subclass: PipelineTest
       ex
         sendResp: 200
         headers: #()
-        body: (ex host)
-          ++ "|"
-          ++ ex port printString
-          ++ "|"
-          ++ ex path
-          ++ "|"
+        body: (ex host) ++ "|" ++ ex port printString ++ "|" ++ ex path ++ "|"
           ++ ((ex query) ifNil: ["nil"])
     ]
-    head := "GET http://example.com:8080/a/b?x=1?y=2#frag HTTP/1.1"
-      ++ self nl
-      ++ "host: ignored.com"
-      ++ self nl
-      ++ self nl
+    head := "GET http://example.com:8080/a/b?x=1?y=2#frag HTTP/1.1" ++ self nl
+      ++ "host: ignored.com" ++ self nl ++ self nl
     {result, pair} := self serveHead: head handler: handler
     self assert: result isOk
     body := "example.com|8080|/a/b|x=1?y=2"
@@ -111,10 +96,7 @@ TestCase subclass: PipelineTest
     Loopback close: pair
 
   testMissingHost400 =>
-    {
-      result,
-      pair
-    } := self
+    {result, pair} := self
       serveHead: "GET / HTTP/1.1" ++ self nl ++ self nl
       handler: [:ex | ex sendResp: 200 headers: #() body: ""]
     self assert: result isError
@@ -202,10 +184,9 @@ TestCase subclass: PipelineTest
     Loopback close: pair
 
   testHandlerHTTPErrorMapsStatus =>
-    {
-      result,
-      pair
-    } := self serveHead: self getHead handler: [:ex | HTTPError signal: ex method reason: 414]
+    {result, pair} := self
+      serveHead: self getHead
+      handler: [:ex | HTTPError signal: ex method reason: 414]
     self assert: result isError
     self assert: (result error reason) equals: 414
     resp := Loopback responseOf: pair body: 0
@@ -269,15 +250,8 @@ TestCase subclass: PipelineTest
 
   testDrainFailureAfterSend =>
     pair := Loopback pairWithReadTimeout: 5000
-    head := "POST /p HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "transfer-encoding: chunked"
-      ++ self nl
-      ++ self nl
-      ++ "ZZZ"
-      ++ self nl
+    head := "POST /p HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "transfer-encoding: chunked"
+      ++ self nl ++ self nl ++ "ZZZ" ++ self nl
     (Erlang gen_tcp) send: (pair at: 2) with: head
     result := self runOn: pair handler: [:ex | ex sendResp: 200 headers: #() body: "hi"]
     self assert: result isError
@@ -302,12 +276,16 @@ TestCase subclass: PipelineTest
     base := BuccaneerConfig from: #{#handler => [:ex | ex]}
     self assert: (Pipeline logStatus: 500 options: base)
     self deny: (Pipeline logStatus: 404 options: base)
-    single := BuccaneerConfig
-      from: #{#handler => [:ex | ex], #http => #{#logExceptionsWithStatusCodes => 404}}
+    single := BuccaneerConfig from: #{
+      #handler => [:ex | ex],
+      #http => #{#logExceptionsWithStatusCodes => 404}
+    }
     self assert: (Pipeline logStatus: 404 options: single)
     self deny: (Pipeline logStatus: 500 options: single)
-    list := BuccaneerConfig
-      from: #{#handler => [:ex | ex], #http => #{#logExceptionsWithStatusCodes => #(404, 500)}}
+    list := BuccaneerConfig from: #{
+      #handler => [:ex | ex],
+      #http => #{#logExceptionsWithStatusCodes => #(404, 500)}
+    }
     self assert: (Pipeline logStatus: 500 options: list)
     validated := BuccaneerConfig from: #{#handler => [:ex | ex]}
     bad := validated withHttp: #{#logExceptionsWithStatusCodes => #always}
@@ -315,10 +293,7 @@ TestCase subclass: PipelineTest
     self assert: (raised message startsWith: "Invalid value for #log")
 
   testConnectBadPort400 =>
-    {
-      result,
-      pair
-    } := self
+    {result, pair} := self
       serveHead: "CONNECT example.com:abc HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ self nl
       handler: [:ex | ex sendResp: 200 headers: #() body: ""]
     self assert: result isError
@@ -366,14 +341,18 @@ TestCase subclass: PipelineTest
     pair := Loopback pairWithReadTimeout: 5000
     (Erlang gen_tcp) send: (pair at: 2) with: self getHead
     raised := [self runOn: pair handler: handler] on: Error do: [:e | e]
-    self assert: raised message equals: "boom"
+    self
+      assert: raised message
+      equals: "boom"
     self
       assert: (TelemetryCollector events: #request named: #start in: self tableName) size
       equals: 1
     self
       assert: (TelemetryCollector events: #request named: #exception in: self tableName) size
       equals: 1
-    self assert: (TelemetryCollector events: #request named: #stop in: self tableName) equals: #()
+    self
+      assert: (TelemetryCollector events: #request named: #stop in: self tableName)
+      equals: #()
     Loopback close: pair
 
   testSequentialRequestsIsolated =>
@@ -390,10 +369,9 @@ TestCase subclass: PipelineTest
     Loopback close: pair
 
   testHandlerBadReasonNoEscape =>
-    {
-      result,
-      pair
-    } := self serveHead: self getHead handler: [:ex | HTTPError signal: "weird" reason: 999]
+    {result, pair} := self
+      serveHead: self getHead
+      handler: [:ex | HTTPError signal: "weird" reason: 999]
     self assert: result isError
     self assertQuiet: pair
     Loopback close: pair
@@ -428,9 +406,7 @@ TestCase subclass: PipelineTest
         connectionSpan: nil
         connData: {false, {127, 0, 0, 1}}
         options: config
-    ]
-      on: Error
-      do: [:e | e]
+    ] on: Error do: [:e | e]
     self assert: raised message equals: "Invalid request handler"
     resp := Loopback responseOf: pair body: 0
     self assert: (resp startsWith: "HTTP/1.1 500 Internal Server Error")

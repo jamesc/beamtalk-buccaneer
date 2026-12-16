@@ -20,8 +20,8 @@ sealed typed Value subclass: SpikeExchange
   /// exactly where this state belongs). Likewise Pid current instead of
   /// erlang:self/0.
   class open: request :: SpikeRequest
-    socket: sock :: Socket | Nil
-    buffer: buffer :: Binary -> SpikeExchange =>
+      socket: sock :: Socket | Nil
+      buffer: buffer :: Binary -> SpikeExchange =>
     ex := self ref: Erlang erlang make_ref owner: Pid current
     initial := SpikeExchangeState
       request: request
@@ -42,8 +42,7 @@ sealed typed Value subclass: SpikeExchange
   load -> SpikeExchangeState =>
     me := Erlang erlang self
     me =:= self.owner ifFalse: [
-      SpikeNotOwner
-        signal: "not_owner: an Exchange can only be used from the process that received the request (owner {self.owner printString}, caller {me printString})"
+      SpikeNotOwner signal: "not_owner: an Exchange can only be used from the process that received the request (owner {self.owner printString}, caller {me printString})"
     ]
     (Erlang erlang get: self key) match: [
       st :: SpikeExchangeState -> st;
@@ -92,17 +91,16 @@ sealed typed Value subclass: SpikeExchange
         more isError ifTrue: [^more]
         body := buf concat: more value
       ]
-    self
-      store: (((st withBuffer: rest) withBodyUnread: 0)
-        withBytesRead: st bytesRead + (Erlang erlang byte_size: body))
+    self store: (((st withBuffer: rest) withBodyUnread: 0)
+      withBytesRead: st bytesRead + (Erlang erlang byte_size: body)
+    )
     Result ok: body
 
   // === The response ===
   sendResp: status :: Integer headers: hs :: List(Tuple) body: body :: Binary -> SpikeExchange =>
     st := self load
-    st respState =:= #unset ifFalse: [
-      Error signal: "already_sent: a response was already sent for this request"
-    ]
+    st respState =:= #unset
+      ifFalse: [Error signal: "already_sent: a response was already sent for this request"]
     nl := SpikeParser crlf
     head := self
       head: status
@@ -114,9 +112,8 @@ sealed typed Value subclass: SpikeExchange
 
   sendChunked: status :: Integer headers: hs :: List(Tuple) -> SpikeExchange =>
     st := self load
-    st respState =:= #unset ifFalse: [
-      Error signal: "already_sent: a response was already sent for this request"
-    ]
+    st respState =:= #unset
+      ifFalse: [Error signal: "already_sent: a response was already sent for this request"]
     nl := SpikeParser crlf
     self send: (self head: status headers: hs extra: "transfer-encoding: chunked{nl}") on: st
     self store: ((st withRespState: #chunked) withStatus: status)

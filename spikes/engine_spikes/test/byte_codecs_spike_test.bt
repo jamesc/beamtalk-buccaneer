@@ -23,10 +23,16 @@ typed TestCase subclass: ByteCodecsSpikeTest
     self
       assert: (FrameCodec h2Header: frame)
       equals: {5, 1, 4, 3, (self bytes: "hello") concat: (self bin: #(9))}
-    self assert: (FrameCodec h2Frame: frame) equals: {1, 4, 3, self bytes: "hello", self bin: #(9)}
-    self assert: (FrameCodec h2Header: (self bin: #(0, 0, 5))) equals: nil
+    self
+      assert: (FrameCodec h2Frame: frame)
+      equals: {1, 4, 3, self bytes: "hello", self bin: #(9)}
+    self
+      assert: (FrameCodec h2Header: (self bin: #(0, 0, 5)))
+      equals: nil
     // Incomplete payload.
-    self assert: (FrameCodec h2Frame: (self bin: #(0, 0, 5, 1, 4, 0, 0, 0, 3, 104))) equals: nil
+    self
+      assert: (FrameCodec h2Frame: (self bin: #(0, 0, 5, 1, 4, 0, 0, 0, 3, 104)))
+      equals: nil
 
   testH2RoundTrip -> Nil =>
     payload := Erlang binary copy: "x" with: 70000
@@ -40,7 +46,9 @@ typed TestCase subclass: ByteCodecsSpikeTest
     self
       assert: {fin, rsv, op, payload, rest}
       equals: {1, 0, 1, self bytes: "Hello", self bytes: ""}
-    self assert: key equals: (self bin: #(55, 250, 33, 61))
+    self
+      assert: key
+      equals: (self bin: #(55, 250, 33, 61))
     // 16-bit and 64-bit extended lengths round-trip.
     mid := Erlang binary copy: "y" with: 300
     big := Erlang binary copy: "z" with: 70000
@@ -50,23 +58,37 @@ typed TestCase subclass: ByteCodecsSpikeTest
     self
       assert: (FrameCodec wsFrame: (self iodata: (FrameCodec wsSerialize: 2 payload: big)))
       equals: {1, 0, 2, nil, big, self bytes: ""}
-    self assert: (FrameCodec wsFrame: (self bin: #(129, 133, 55))) equals: nil
+    self
+      assert: (FrameCodec wsFrame: (self bin: #(129, 133, 55)))
+      equals: nil
 
   testHpackIntegers -> Nil =>
     // RFC 7541 C.1: 10 and 1337 with a 5-bit prefix, 42 with 8 bits.
-    self assert: (FrameCodec hpackEncode: 10 prefix: 5 flags: 0) equals: #(10)
-    self assert: (FrameCodec hpackEncode: 1337 prefix: 5 flags: 0) equals: #(31, 154, 10)
-    self assert: (FrameCodec hpackEncode: 42 prefix: 8 flags: 0) equals: #(42)
+    self
+      assert: (FrameCodec hpackEncode: 10 prefix: 5 flags: 0)
+      equals: #(10)
+    self
+      assert: (FrameCodec hpackEncode: 1337 prefix: 5 flags: 0)
+      equals: #(31, 154, 10)
+    self
+      assert: (FrameCodec hpackEncode: 42 prefix: 8 flags: 0)
+      equals: #(42)
     self
       assert: (FrameCodec hpackInteger: (self bin: #(234)) prefix: 5)
       equals: {10, self bytes: ""}
     self
       assert: (FrameCodec hpackInteger: (self bin: #(255, 154, 10, 7)) prefix: 5)
       equals: {1337, self bin: #(7)}
-    self assert: (FrameCodec hpackInteger: (self bin: #(42)) prefix: 8) equals: {42, self bytes: ""}
+    self
+      assert: (FrameCodec hpackInteger: (self bin: #(42)) prefix: 8)
+      equals: {42, self bytes: ""}
     // Flag bits above the prefix are ignored (an indexed field, 0x80 | 2).
-    self assert: (FrameCodec hpackInteger: (self bin: #(130)) prefix: 7) equals: {2, self bytes: ""}
-    self assert: (FrameCodec hpackInteger: (self bin: #(255, 154)) prefix: 5) equals: nil
+    self
+      assert: (FrameCodec hpackInteger: (self bin: #(130)) prefix: 7)
+      equals: {2, self bytes: ""}
+    self
+      assert: (FrameCodec hpackInteger: (self bin: #(255, 154)) prefix: 5)
+      equals: nil
 
   micros -> Integer => Erlang erlang monotonic_time: #microsecond
 

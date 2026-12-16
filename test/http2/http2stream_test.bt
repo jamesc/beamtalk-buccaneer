@@ -138,7 +138,8 @@ TestCase subclass: HTTP2StreamTest
       sendWindow: 65535
       recvWindow: 65535
       sendfileChunk: 1048576
-      contentLength: nil)
+      contentLength: nil
+    )
     caught := [s checkRequestHeaders: headers]
       on: H2StreamError
       do: [:e :: H2StreamError | e reason]

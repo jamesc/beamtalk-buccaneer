@@ -17,29 +17,32 @@ typed Object subclass: BuccaneerLogger
     #(#closed, #enotconn, #einval, #econnaborted, #econnreset)
 
   class sealed maybeLogProtocolError: error :: Exception
-    stacktrace: stacktrace :: List(StackFrame)
-    options: httpOpts :: Dictionary(Symbol, Object)
-    metadata: meta :: Dictionary(Symbol, Object) -> Nil =>
-    closable := (error isKindOf: TransportError) and: [
-      self clientClosureReasons includes: error reason
-    ]
+      stacktrace: stacktrace :: List(StackFrame)
+      options: httpOpts :: Dictionary(Symbol, Object)
+      metadata: meta :: Dictionary(Symbol, Object) -> Nil =>
+    closable := (error isKindOf: TransportError)
+      and: [self clientClosureReasons includes: error reason]
     key := closable ifTrue: [#logClientClosures] ifFalse: [#logProtocolErrors]
     default := closable ifTrue: [false] ifFalse: [#short]
     (httpOpts at: key ifAbsent: [default]) match: [
-      #short -> Logger
-        error: (self banner: error)
-        metadata: (self
-          loggerMetadataFor: #error
-          reason: error
-          stacktrace: stacktrace
-          metadata: meta);
-      #verbose -> Logger
-        error: (self banner: error stacktrace: stacktrace)
-        metadata: (self
-          loggerMetadataFor: #error
-          reason: error
-          stacktrace: stacktrace
-          metadata: meta);
+      #short ->
+        Logger
+          error: (self banner: error)
+          metadata: (self
+            loggerMetadataFor: #error
+            reason: error
+            stacktrace: stacktrace
+            metadata: meta
+          );
+      #verbose ->
+        Logger
+          error: (self banner: error stacktrace: stacktrace)
+          metadata: (self
+            loggerMetadataFor: #error
+            reason: error
+            stacktrace: stacktrace
+            metadata: meta
+          );
       _f :: False -> nil;
       _ -> Error signal: ("Invalid value for #" ++ key asString)
     ]
@@ -56,9 +59,9 @@ typed Object subclass: BuccaneerLogger
   /// Logger metadata: the telemetry metadata plus the domain and the
   /// crash reason.
   class sealed loggerMetadataFor: kind :: Symbol
-    reason: error :: Object
-    stacktrace: stacktrace :: Object
-    metadata: meta :: Dictionary(Symbol, Object) -> Dictionary(Symbol, Object) =>
+      reason: error :: Object
+      stacktrace: stacktrace :: Object
+      metadata: meta :: Dictionary(Symbol, Object) -> Dictionary(Symbol, Object) =>
     base :: Dictionary(Symbol, Object) := #{
       #domain => #(#buccaneer),
       #crash_reason => (self crashReason: kind reason: error stacktrace: stacktrace)
@@ -66,7 +69,7 @@ typed Object subclass: BuccaneerLogger
     base merge: meta
 
   class sealed crashReason: kind :: Symbol
-    reason: error :: Object
-    stacktrace: stacktrace :: Object -> Tuple =>
+      reason: error :: Object
+      stacktrace: stacktrace :: Object -> Tuple =>
     kind =:= #throw ifTrue: [^{{#nocatch, error}, stacktrace}]
     {error, stacktrace}

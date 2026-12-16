@@ -27,14 +27,16 @@ sealed typed Value subclass: H2StreamCollection
   /// moves and the total grows, as for withInserted:pid:.
   reserving: sid :: Integer -> H2StreamCollection =>
     (((self withLastStreamId: sid) withStreamCount: self streamCount + 1)
-      withReserved: (self reserved at: sid put: true))
+      withReserved: (self reserved at: sid put: true)
+    )
 
   /// Drop a reservation (the stream was reset before it was spawned).
   releasing: sid :: Integer -> H2StreamCollection =>
     self withReserved: (self reserved removeKey: sid)
 
   /// The stream id for a pid, or nil.
-  getStreamId: pid :: Pid -> Integer | Nil => self pidToId at: pid ifAbsent: [nil]
+  getStreamId: pid :: Pid -> Integer | Nil =>
+    self pidToId at: pid ifAbsent: [nil]
 
   /// All live stream pids.
   pids -> List(Pid) => self idToPid values
@@ -43,12 +45,14 @@ sealed typed Value subclass: H2StreamCollection
   withInserted: sid :: Integer pid: pid :: Pid -> H2StreamCollection =>
     (self reserved includesKey: sid) ifTrue: [
       ^(((self withReserved: (self reserved removeKey: sid))
-        withIdToPid: (self idToPid at: sid put: pid))
-        withPidToId: (self pidToId at: pid put: sid))
+        withIdToPid: (self idToPid at: sid put: pid)
+      ) withPidToId: (self pidToId at: pid put: sid)
+      )
     ]
     ((((self withLastStreamId: sid) withStreamCount: self streamCount + 1)
-      withIdToPid: (self idToPid at: sid put: pid))
-      withPidToId: (self pidToId at: pid put: sid))
+      withIdToPid: (self idToPid at: sid put: pid)
+    ) withPidToId: (self pidToId at: pid put: sid)
+    )
 
   /// Forget a stream by pid; unknown pids answer self.
   withDeleted: pid :: Pid -> H2StreamCollection =>

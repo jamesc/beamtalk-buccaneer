@@ -9,17 +9,18 @@
 TestCase subclass: HTTP2ProtocolTest
 
   startTls: handler =>
-    (Buccaneer
-      start: #{
-        #port => 0,
-        #scheme => #https,
-        #certfile => "test/fixtures/cert.pem",
-        #keyfile => "test/fixtures/key.pem",
-        #catalina => #{#transportOptions => #({#alpn_preferred_protocols, #("h2")})},
-        #handler => handler
-      }) unwrap
+    (Buccaneer start: #{
+      #port => 0,
+      #scheme => #https,
+      #certfile => "test/fixtures/cert.pem",
+      #keyfile => "test/fixtures/key.pem",
+      #catalina => #{#transportOptions => #({#alpn_preferred_protocols, #("h2")})},
+      #handler => handler
+    }
+    ) unwrap
 
-  startTlsOpts: opts handler: handler => (Buccaneer start: (opts at: #handler put: handler)) unwrap
+  startTlsOpts: opts handler: handler =>
+    (Buccaneer start: (opts at: #handler put: handler)) unwrap
 
   tlsOpts: extra =>
     base := #{
@@ -73,13 +74,17 @@ TestCase subclass: HTTP2ProtocolTest
     srv := self startTls: self hello
     sock := H2Client connectTls: (self portOf: srv) alpn: #((Binary fromBytes: #(104, 50)))
     H2Client sendTls: sock bytes: H2Client magic
-    bytes := (H2Frame serialize: (H2Settings new withAck: false) maxFrameSize: 16384)
-      concat: (H2Frame
-        serialize: (H2Ping new withPayload: (Binary fromBytes: #(1, 2, 3, 4, 5, 6, 7, 8)))
-        maxFrameSize: 16384)
+    bytes := (H2Frame serialize: (H2Settings new withAck: false) maxFrameSize: 16384) concat: (H2Frame
+      serialize: (H2Ping new withPayload: (Binary fromBytes: #(1, 2, 3, 4, 5, 6, 7, 8)))
+      maxFrameSize: 16384
+    )
     self sendBytes: sock bytes: bytes
-    self assert: (H2Client recvRawTls: sock) equals: {4, 0, 0, (Binary fromBytes: #())}
-    self assert: (H2Client recvRawTls: sock) equals: {4, 1, 0, (Binary fromBytes: #())}
+    self
+      assert: (H2Client recvRawTls: sock)
+      equals: {4, 0, 0, (Binary fromBytes: #())}
+    self
+      assert: (H2Client recvRawTls: sock)
+      equals: {4, 1, 0, (Binary fromBytes: #())}
     self
       assert: (H2Client recvRawTls: sock)
       equals: {6, 1, 0, (Binary fromBytes: #(1, 2, 3, 4, 5, 6, 7, 8))}
@@ -100,8 +105,12 @@ TestCase subclass: HTTP2ProtocolTest
       serialize: (H2Ping new withPayload: (Binary fromBytes: #(1, 2, 3, 4, 5, 6, 7, 8)))
       maxFrameSize: 16384
     H2Client sendTls: sock bytes: (settings concat: ping)
-    self assert: (H2Client recvRawTls: sock) equals: {4, 0, 0, (Binary fromBytes: #())}
-    self assert: (H2Client recvRawTls: sock) equals: {4, 1, 0, (Binary fromBytes: #())}
+    self
+      assert: (H2Client recvRawTls: sock)
+      equals: {4, 0, 0, (Binary fromBytes: #())}
+    self
+      assert: (H2Client recvRawTls: sock)
+      equals: {4, 1, 0, (Binary fromBytes: #())}
     self
       assert: (H2Client recvRawTls: sock)
       equals: {6, 1, 0, (Binary fromBytes: #(1, 2, 3, 4, 5, 6, 7, 8))}
@@ -403,8 +412,10 @@ TestCase subclass: HTTP2ProtocolTest
 
   testOverriddenLocalSettings =>
     srv := self
-      startTlsOpts: (self
-        tlsOpts: #{#http2 => #{#defaultLocalSettings => #{#maxHeaderListSize => 1000}}})
+      startTlsOpts: (self tlsOpts: #{
+        #http2 => #{#defaultLocalSettings => #{#maxHeaderListSize => 1000}}
+      }
+      )
       handler: self hello
     sock := H2Client connectTls: (self portOf: srv) alpn: #((Binary fromBytes: #(104, 50)))
     H2Client sendTls: sock bytes: H2Client magic
@@ -434,7 +445,8 @@ TestCase subclass: HTTP2ProtocolTest
     H2Client closeTls: sock
     self assert: (srv stop: 5000) isOk
 
-  bigHandler => [:ex | ex sendResp: 200 headers: #() body: (self bigBinary: 50000)]
+  bigHandler =>
+    [:ex | ex sendResp: 200 headers: #() body: (self bigBinary: 50000)]
 
   bigBinary: n =>
     bin := Binary fromBytes: #(97)
@@ -471,22 +483,21 @@ TestCase subclass: HTTP2ProtocolTest
   /// the client opens the windows, and the whole patterned file still
   /// arrives in order.
   testSendfileChunkedParksOnWindow =>
-    path := File tempDirectory
-      ++ "/buccaneer-sendfile-chunked-"
+    path := File tempDirectory ++ "/buccaneer-sendfile-chunked-"
       ++ (Erlang erlang unique_integer: #(#positive)) printString
     block := Binary fromBytes: ((0 to: 250) collect: [:i | i])
     contents := ((Erlang binary) copy: block with: 800) part: 0 size: 200000
     self assert: ((Erlang file) write_file: path with: contents) isOk
-    srv := (Buccaneer
-      start: #{
-        #port => 0,
-        #scheme => #https,
-        #certfile => "test/fixtures/cert.pem",
-        #keyfile => "test/fixtures/key.pem",
-        #catalina => #{#transportOptions => #({#alpn_preferred_protocols, #("h2")})},
-        #http2 => #{#sendfileChunkSize => 4096},
-        #handler => (self fileHandler: path)
-      }) unwrap
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #scheme => #https,
+      #certfile => "test/fixtures/cert.pem",
+      #keyfile => "test/fixtures/key.pem",
+      #catalina => #{#transportOptions => #({#alpn_preferred_protocols, #("h2")})},
+      #http2 => #{#sendfileChunkSize => 4096},
+      #handler => (self fileHandler: path)
+    }
+    ) unwrap
     triple := self openTls: (self portOf: srv)
     sock := triple at: 1
     self sendGet: sock sid: 1 path: "/file" enc: (triple at: 2)
@@ -522,7 +533,8 @@ TestCase subclass: HTTP2ProtocolTest
     d endStream ifTrue: [^{got, true}]
     self readData: sock upTo: limit acc: got replenish: replenish
 
-  fileHandler: path => [:ex | ex sendFile: 200 headers: #() path: path offset: 0 length: #all]
+  fileHandler: path =>
+    [:ex | ex sendFile: 200 headers: #() path: path offset: 0 length: #all]
 
   testPreservesSettings =>
     srv := self startTls: (self bigHandler)
@@ -707,7 +719,8 @@ TestCase subclass: HTTP2ProtocolTest
     logged := File readAll: path
     self
       assert: ((logged isOk ifTrue: [logged value] ifFalse: [""])
-        includesSubstring: "Received invalid pseudo header")
+        includesSubstring: "Received invalid pseudo header"
+      )
       equals: false
     LogCapture detach: #h2nolog
     H2Client closeTls: sock
@@ -745,10 +758,12 @@ TestCase subclass: HTTP2ProtocolTest
     H2Client
       sendFrameTls: sock
       frame: (((H2Data new withStreamId: s) withEndStream: true)
-        withData: (Binary fromBytes: #(116, 101, 115, 116)))
+        withData: (Binary fromBytes: #(116, 101, 115, 116))
+      )
     nil
 
-  sendGetAgain: sock sid: s enc: enc => self sendGet: sock sid: s path: "/b" enc: enc
+  sendGetAgain: sock sid: s enc: enc =>
+    self sendGet: sock sid: s path: "/b" enc: enc
 
   // RFC 9113 §5.1: DATA after the peer's END_STREAM (closed) is a
   // connection error STREAM_CLOSED (h2spec http2/5.1 #11, 6.1 #2).
@@ -968,65 +983,59 @@ TestCase subclass: HTTP2ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testBadPseudoHeaderHeadResetsFromStream =>
-    self
-      assertBadHeadReset: #(
-        {":method", "GET"},
-        {":scheme", "https"},
-        {":path", "/x"},
-        {":authority", "x"},
-        {":custom", "y"}
-      )
+    self assertBadHeadReset: #(
+      {":method", "GET"},
+      {":scheme", "https"},
+      {":path", "/x"},
+      {":authority", "x"},
+      {":custom", "y"}
+    )
 
   testUppercaseHeaderHeadResetsFromStream =>
-    self
-      assertBadHeadReset: #(
-        {":method", "GET"},
-        {":scheme", "https"},
-        {":path", "/x"},
-        {":authority", "x"},
-        {"X-Upper", "y"}
-      )
+    self assertBadHeadReset: #(
+      {":method", "GET"},
+      {":scheme", "https"},
+      {":path", "/x"},
+      {":authority", "x"},
+      {"X-Upper", "y"}
+    )
 
   testBadTeHeadResetsFromStream =>
-    self
-      assertBadHeadReset: #(
-        {":method", "GET"},
-        {":scheme", "https"},
-        {":path", "/x"},
-        {":authority", "x"},
-        {"te", "gzip"}
-      )
+    self assertBadHeadReset: #(
+      {":method", "GET"},
+      {":scheme", "https"},
+      {":path", "/x"},
+      {":authority", "x"},
+      {"te", "gzip"}
+    )
 
   testConnectionHeaderHeadResetsFromStream =>
-    self
-      assertBadHeadReset: #(
-        {":method", "GET"},
-        {":scheme", "https"},
-        {":path", "/x"},
-        {":authority", "x"},
-        {"connection", "close"}
-      )
+    self assertBadHeadReset: #(
+      {":method", "GET"},
+      {":scheme", "https"},
+      {":path", "/x"},
+      {":authority", "x"},
+      {"connection", "close"}
+    )
 
   testContentLengthDisagreementHeadResetsFromStream =>
-    self
-      assertBadHeadReset: #(
-        {":method", "GET"},
-        {":scheme", "https"},
-        {":path", "/x"},
-        {":authority", "x"},
-        {"content-length", "1"},
-        {"content-length", "2"}
-      )
+    self assertBadHeadReset: #(
+      {":method", "GET"},
+      {":scheme", "https"},
+      {":path", "/x"},
+      {":authority", "x"},
+      {"content-length", "1"},
+      {"content-length", "2"}
+    )
 
   testEndStreamWithContentLengthHeadResetsFromStream =>
-    self
-      assertBadHeadReset: #(
-        {":method", "POST"},
-        {":scheme", "https"},
-        {":path", "/x"},
-        {":authority", "x"},
-        {"content-length", "5"}
-      )
+    self assertBadHeadReset: #(
+      {":method", "POST"},
+      {":scheme", "https"},
+      {":path", "/x"},
+      {":authority", "x"},
+      {"content-length", "5"}
+    )
 
   // The stream-side reset of an invalid head is still logged per
   // #logStreamErrors (#short by default), as the connection did before.

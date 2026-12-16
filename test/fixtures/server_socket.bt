@@ -34,9 +34,8 @@ sealed Object subclass: ServerSocket
   @expect type
   class bufferAt: local peer: remote =>
     found := ((Erlang erlang) ports) select: [:p |
-      (((Erlang inet) peername: p) =:= (Result ok: local)) and: [
-        ((Erlang inet) sockname: p) =:= (Result ok: remote)
-      ]
+      (((Erlang inet) peername: p) =:= (Result ok: local))
+        and: [((Erlang inet) sockname: p) =:= (Result ok: remote)]
     ]
     found isEmpty ifTrue: [Error signal: "no server socket for the client address"]
     options := ((Erlang inet) getopts: (found at: 1) with: #(#buffer)) unwrap

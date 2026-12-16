@@ -17,7 +17,8 @@ TestCase subclass: TelemetryTest
     ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#packet, #raw}, {#active, false})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, false})
+    ) unwrap
 
   setUp =>
     (Ets exists: self tableName) ifTrue: [(Ets named: self tableName) delete]

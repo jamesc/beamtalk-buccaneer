@@ -20,10 +20,10 @@ sealed typed Object subclass: Pipeline
   /// `connData` is {secure?, peerAddress}; `config` is the server's
   /// BuccaneerConfig.
   class runRequest: transport :: HTTPTransport
-    handler: handler :: ExchangeHandlerLike
-    connectionSpan: connectionSpan :: CatalinaTelemetry | Nil
-    connData: connData :: Tuple(Boolean, Tuple | Symbol)
-    options: config :: BuccaneerConfig -> Result(Object, Object) =>
+      handler: handler :: ExchangeHandlerLike
+      connectionSpan: connectionSpan :: CatalinaTelemetry | Nil
+      connData: connData :: Tuple(Boolean, Tuple | Symbol)
+      options: config :: BuccaneerConfig -> Result(Object, Object) =>
     // A connection nobody traces skips building its spans (and their clock reads).
     traced := BuccaneerTelemetry requestsTraced
     startTime := traced ifTrue: [BuccaneerTelemetry monotonicTime] ifFalse: [0]
@@ -55,24 +55,27 @@ sealed typed Object subclass: Pipeline
       on: Exception
       do: [:e :: Exception |
         e match: [
-          h :: HTTPError -> ^self
-            protocolError: h
-            span: (self startOuterSpan: base startTime: startTime)
-            transport: transport
-            metadata: base
-            options: config;
-          t :: TransportError -> ^self
-            protocolError: t
-            span: (self startOuterSpan: base startTime: startTime)
-            transport: transport
-            metadata: base
-            options: config;
-          _ -> self
-            internalError: e
-            span: (self startOuterSpan: base startTime: startTime)
-            transport: transport
-            metadata: base
-            options: config
+          h :: HTTPError ->
+            ^self
+              protocolError: h
+              span: (self startOuterSpan: base startTime: startTime)
+              transport: transport
+              metadata: base
+              options: config;
+          t :: TransportError ->
+            ^self
+              protocolError: t
+              span: (self startOuterSpan: base startTime: startTime)
+              transport: transport
+              metadata: base
+              options: config;
+          _ ->
+            self
+              internalError: e
+              span: (self startOuterSpan: base startTime: startTime)
+              transport: transport
+              metadata: base
+              options: config
         ]
       ]
     {ex, span, transport2, meta} := prepared
@@ -86,13 +89,13 @@ sealed typed Object subclass: Pipeline
 
   /// A head that never parsed gets a span with no conn.
   class startOuterSpan: meta :: Dictionary(Symbol, Object)
-    startTime: start :: Integer -> BuccaneerTelemetry =>
+      startTime: start :: Integer -> BuccaneerTelemetry =>
     BuccaneerTelemetry requestsTraced ifFalse: [^BuccaneerTelemetry silent]
     BuccaneerTelemetry startSpan: #request measurements: #{#monotonic_time => start} metadata: meta
 
   /// Shared request metadata: the connection span context and the plug.
   class baseMetadata: connectionSpan :: CatalinaTelemetry | Nil
-    handler: config :: BuccaneerConfig -> Dictionary(Symbol, Object) =>
+      handler: config :: BuccaneerConfig -> Dictionary(Symbol, Object) =>
     context := connectionSpan match: [
       s :: CatalinaTelemetry -> s telemetrySpanContext;
       _ -> nil
@@ -115,19 +118,18 @@ sealed typed Object subclass: Pipeline
   /// The inner request: call the handler, commit, forget the exchange,
   /// stop the span. Errors here all know their conn.
   class runInner: ex :: Exchange
-    span: span :: BuccaneerTelemetry
-    handler: handler :: ExchangeHandlerLike
-    transport: transport :: HTTPTransport
-    metadata: meta :: Dictionary(Symbol, Object)
-    options: config :: BuccaneerConfig -> Result(Object, Object) =>
+      span: span :: BuccaneerTelemetry
+      handler: handler :: ExchangeHandlerLike
+      transport: transport :: HTTPTransport
+      metadata: meta :: Dictionary(Symbol, Object)
+      options: config :: BuccaneerConfig -> Result(Object, Object) =>
     [
       self callHandler: handler with: ex
       // One load for the common case: a response already sent needs no
       // commit, and finishing reuses the state just loaded.
       answered := ex load
-      answered respState =:= #upgraded ifTrue: [
-        ^self upgrade: ex span: span transport: transport metadata: meta options: config
-      ]
+      answered respState =:= #upgraded
+        ifTrue: [^self upgrade: ex span: span transport: transport metadata: meta options: config]
       final := answered respState =:= #sent
         ifTrue: [answered]
         ifFalse: [
@@ -135,9 +137,8 @@ sealed typed Object subclass: Pipeline
           ex load
         ]
       done := ex finish: final
-      span enabled ifTrue: [
-        span stopWith: (self metricsFrom: final) metadata: (meta at: #conn put: final)
-      ]
+      span enabled
+        ifTrue: [span stopWith: (self metricsFrom: final) metadata: (meta at: #conn put: final)]
       Result ok: done
     ]
       on: Exception
@@ -146,18 +147,10 @@ sealed typed Object subclass: Pipeline
         // request leaves no state behind.
         ex forget
         e match: [
-          h :: HTTPError -> self
-            protocolError: h
-            span: span
-            transport: transport
-            metadata: meta
-            options: config;
-          t :: TransportError -> self
-            protocolError: t
-            span: span
-            transport: transport
-            metadata: meta
-            options: config;
+          h :: HTTPError ->
+            self protocolError: h span: span transport: transport metadata: meta options: config;
+          t :: TransportError ->
+            self protocolError: t span: span transport: transport metadata: meta options: config;
           _ -> self internalError: e span: span transport: transport metadata: meta options: config
         ]
       ]
@@ -169,13 +162,12 @@ sealed typed Object subclass: Pipeline
   /// raises an HTTPError, which the surrounding handler turns into a
   /// 400 exactly like a malformed request.
   class upgrade: ex :: Exchange
-    span: span :: BuccaneerTelemetry
-    transport: _transport :: HTTPTransport
-    metadata: meta :: Dictionary(Symbol, Object)
-    options: config :: BuccaneerConfig -> Result(Object, Object) =>
-    (config websocket at: #enabled ifAbsent: [true]) =:= false ifTrue: [
-      Error signal: "upgrade to websocket not supported by Buccaneer"
-    ]
+      span: span :: BuccaneerTelemetry
+      transport: _transport :: HTTPTransport
+      metadata: meta :: Dictionary(Symbol, Object)
+      options: config :: BuccaneerConfig -> Result(Object, Object) =>
+    (config websocket at: #enabled ifAbsent: [true]) =:= false
+      ifTrue: [Error signal: "upgrade to websocket not supported by Buccaneer"]
     st := ex load
     result := Handshake run: ex config: config options: st websocketOptions
     result isError ifTrue: [HTTPError signal: result error reason: 400]
@@ -209,7 +201,8 @@ sealed typed Object subclass: Pipeline
       maxFragmentedMessageSize: maxMessageSize
       logErrors: ((ws at: #logProtocolErrors ifAbsent: [true]) =:= false
         ifTrue: [false]
-        ifFalse: [true])
+        ifFalse: [true]
+      )
       span: wsSpan
       metrics: Dictionary new
     protocol := WebSocketProtocol
@@ -225,10 +218,10 @@ sealed typed Object subclass: Pipeline
   /// error, log per the #http section, answer the error status unless
   /// answered, and ask the handler to close.
   class protocolError: error :: Exception
-    span: span :: BuccaneerTelemetry
-    transport: transport :: HTTPTransport
-    metadata: meta :: Dictionary(Symbol, Object)
-    options: config :: BuccaneerConfig -> Result(HTTPTransport, Object) =>
+      span: span :: BuccaneerTelemetry
+      transport: transport :: HTTPTransport
+      metadata: meta :: Dictionary(Symbol, Object)
+      options: config :: BuccaneerConfig -> Result(HTTPTransport, Object) =>
     _ := span stopWith: #{} metadata: (meta at: #error put: error message)
     BuccaneerLogger
       maybeLogProtocolError: error
@@ -242,10 +235,10 @@ sealed typed Object subclass: Pipeline
   /// configured, a 500 unless answered — then re-signal, so the
   /// connection crashes as in Bandit.
   class internalError: error :: Exception
-    span: span :: BuccaneerTelemetry
-    transport: transport :: HTTPTransport
-    metadata: meta :: Dictionary(Symbol, Object)
-    options: config :: BuccaneerConfig -> Never =>
+      span: span :: BuccaneerTelemetry
+      transport: transport :: HTTPTransport
+      metadata: meta :: Dictionary(Symbol, Object)
+      options: config :: BuccaneerConfig -> Never =>
     kind := error match: [
       _e :: ExitError -> #exit;
       _t :: ThrowError -> #throw;
@@ -259,7 +252,8 @@ sealed typed Object subclass: Pipeline
           loggerMetadataFor: kind
           reason: error
           stacktrace: error stackTrace
-          metadata: meta)
+          metadata: meta
+        )
     ]
     transport sendOnError: error
     error pass
@@ -300,34 +294,34 @@ sealed typed Object subclass: Pipeline
   /// The exchange state for a parsed head (Bandit's build_conn!, minus
   /// the conn, plus the adapter's negotiated content encoding).
   class buildState: transport :: HTTPTransport
-    method: method :: String
-    target: target :: Tuple
-    headers: headers :: HttpHeaders
-    connData: connData :: Tuple(Boolean, Tuple | Symbol)
-    http: http :: HttpOptions -> ExchangeState =>
+      method: method :: String
+      target: target :: Tuple
+      headers: headers :: HttpHeaders
+      connData: connData :: Tuple(Boolean, Tuple | Symbol)
+      http: http :: HttpOptions -> ExchangeState =>
     {secure, _} := connData
     scheme := secure =:= true ifTrue: [#https] ifFalse: [#http]
-    {
-      host,
-      port
-    } := self hostAndPort: scheme version: transport version target: target headers: headers
+    {host, port} := self
+      hostAndPort: scheme
+      version: transport version
+      target: target
+      headers: headers
     {path, query} := self pathAndQuery: target
-    ExchangeState
-      new: #{
-        #transport => transport,
-        #method => method,
-        #scheme => scheme,
-        #host => host,
-        #port => port,
-        #path => path,
-        #query => query,
-        #headers => headers,
-        #expectContinue => self expectsContinue: headers version: transport version,
-        #httpOptions => http,
-        #contentEncoding => Compression
-          negotiate: (Headers getHeader: headers name: "accept-encoding")
-          options: http
-      }
+    ExchangeState new: #{
+      #transport => transport,
+      #method => method,
+      #scheme => scheme,
+      #host => host,
+      #port => port,
+      #path => path,
+      #query => query,
+      #headers => headers,
+      #expectContinue => self expectsContinue: headers version: transport version,
+      #httpOptions => http,
+      #contentEncoding => Compression
+        negotiate: (Headers getHeader: headers name: "accept-encoding")
+        options: http
+    }
 
   /// Whether the client waits for `100 Continue` (Bandit's expect_continue?).
   /// Exact match only, as in Bandit: extra tokens or whitespace mean no
@@ -343,9 +337,9 @@ sealed typed Object subclass: Pipeline
   /// {host, port} from an absolute target, else the Host header
   /// (Bandit's determine_host_and_port!).
   class hostAndPort: scheme :: Scheme
-    version: ver :: HttpVersion
-    target: target :: Tuple
-    headers: headers :: HttpHeaders -> Tuple(String, Integer) =>
+      version: ver :: HttpVersion
+      target: target :: Tuple
+      headers: headers :: HttpHeaders -> Tuple(String, Integer) =>
     host := target at: 2
     port := target at: 3
     (host isNil and: [port isNil])
@@ -354,8 +348,8 @@ sealed typed Object subclass: Pipeline
 
   /// {host, port} from the Host header of a request with a relative target.
   class hostFromHeader: scheme :: Scheme
-    version: ver :: HttpVersion
-    headers: headers :: HttpHeaders -> Tuple(String, Integer) =>
+      version: ver :: HttpVersion
+      headers: headers :: HttpHeaders -> Tuple(String, Integer) =>
     found := Headers getHostHeader: headers
     found isError ifTrue: [
       reason := found error match: [
@@ -381,8 +375,8 @@ sealed typed Object subclass: Pipeline
   /// state's host is a String. Authority ports arrive as strings
   /// (CONNECT) and are parsed; absolute-form ports arrive parsed.
   class absoluteHost: host :: Object
-    port: port :: Object
-    scheme: scheme :: Scheme -> Tuple(String, Integer) =>
+      port: port :: Object
+      scheme: scheme :: Scheme -> Tuple(String, Integer) =>
     h := host match: [
       s :: String -> s;
       _ -> HTTPError signal: "Unable to obtain host and port: invalid host"

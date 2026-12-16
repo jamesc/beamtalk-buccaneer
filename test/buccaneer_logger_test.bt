@@ -11,7 +11,8 @@ TestCase subclass: BuccaneerLoggerTest
   log: error options: opts =>
     BuccaneerLogger maybeLogProtocolError: error stacktrace: #() options: opts metadata: #{}
 
-  testShortDefault => self assert: (self log: self httpError options: #{}) equals: nil
+  testShortDefault =>
+    self assert: (self log: self httpError options: #{}) equals: nil
 
   testVerbose =>
     self assert: (self log: self httpError options: #{#logProtocolErrors => #verbose}) equals: nil
@@ -24,9 +25,8 @@ TestCase subclass: BuccaneerLoggerTest
 
   testClientClosureLoggedWhenEnabled =>
     self
-      assert: (self
-        log: (self transportError: #econnreset)
-        options: #{#logClientClosures => #short})
+      assert: (self log: (self transportError: #econnreset) options: #{#logClientClosures => #short}
+      )
       equals: nil
 
   testNonClosureTransportErrorUsesProtocolSetting =>

@@ -11,7 +11,8 @@ TestCase subclass: HTTP1SocketTest
 
   socketWith: bytes => HTTP1Socket new withBuffer: bytes
 
-  socketWith: bytes opts: opts => (HTTP1Socket new withBuffer: bytes) withOpts: opts
+  socketWith: bytes opts: opts =>
+    (HTTP1Socket new withBuffer: bytes) withOpts: opts
 
   assertRaises: block message: expected =>
     caught := false
@@ -48,18 +49,14 @@ TestCase subclass: HTTP1SocketTest
   /// test. Close with closeLoopback:.
   loopbackPair -> Tuple => self loopbackPairWithReadTimeout: 60000
 
-  loopbackPairWithReadTimeout: ms :: Integer -> Tuple => Loopback pairWithReadTimeout: ms
+  loopbackPairWithReadTimeout: ms :: Integer -> Tuple =>
+    Loopback pairWithReadTimeout: ms
 
   closeLoopback: pair => Loopback close: pair
 
   testReadsRequestLineAndHeaders =>
-    req := "GET /hello?x=1 HTTP/1.1"
-      ++ self nl
-      ++ "host: example.com"
-      ++ self nl
-      ++ "x-a: 1"
-      ++ self nl
-      ++ self nl
+    req := "GET /hello?x=1 HTTP/1.1" ++ self nl ++ "host: example.com" ++ self nl ++ "x-a: 1"
+      ++ self nl ++ self nl
     {method, target, headers, socket} := (self socketWith: req) readHeaders
     self assert: method equals: "GET"
     self assert: (target at: 1) equals: nil
@@ -152,15 +149,8 @@ TestCase subclass: HTTP1SocketTest
     self assertRaisesStarting: [(self socketWith: v12) readHeaders] message: "Invalid HTTP version"
 
   testTooManyHeaders =>
-    req := "GET / HTTP/1.1"
-      ++ self nl
-      ++ "x-a: 1"
-      ++ self nl
-      ++ "x-b: 2"
-      ++ self nl
-      ++ "x-c: 3"
-      ++ self nl
-      ++ self nl
+    req := "GET / HTTP/1.1" ++ self nl ++ "x-a: 1" ++ self nl ++ "x-b: 2" ++ self nl ++ "x-c: 3"
+      ++ self nl ++ self nl
     opts := #{#http1 => #{#maxHeaderCount => 2}}
     self assertRaises: [(self socketWith: req opts: opts) readHeaders] message: "Too many headers"
     self assertRaisesStatus: [(self socketWith: req opts: opts) readHeaders] status: 431
@@ -193,13 +183,8 @@ TestCase subclass: HTTP1SocketTest
     self assert: socket bodyEncoding equals: "chunked"
 
   testContentLengthAndEncoding =>
-    req := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "content-length: 3"
-      ++ self nl
-      ++ "transfer-encoding: chunked"
-      ++ self nl
-      ++ self nl
+    req := "POST /x HTTP/1.1" ++ self nl ++ "content-length: 3" ++ self nl
+      ++ "transfer-encoding: chunked" ++ self nl ++ self nl
     self
       assertRaises: [(self socketWith: req) readHeaders]
       message: "Request cannot contain both 'content-length' and 'transfer-encoding' (RFC9112§6.3.3)"
@@ -254,9 +239,10 @@ TestCase subclass: HTTP1SocketTest
 
   testLatinValueFlows =>
     self deny: (Headers tokenListMember: (Binary fromBytes: #(99, 97, 102, 233)) token: "close")
-    self
-      assert: (Headers
-        getContentLength: #({"content-length", (Binary fromBytes: #(49, 50, 233))})) isError
+    self assert: (Headers getContentLength: #(
+      {"content-length", (Binary fromBytes: #(49, 50, 233))}
+    )
+    ) isError
 
   testReadsAvailableFromSocket =>
     pair := self loopbackPair
@@ -323,17 +309,13 @@ TestCase subclass: HTTP1SocketTest
   /// Bodies are bytes; tests read them as text. asStringUnchecked: the
   /// fixtures are trusted ASCII, and it stays a String across the
   /// BT-4170 flip (BT-4172).
-  textOf: body => (body isKindOf: String) ifTrue: [body] ifFalse: [body asStringUnchecked]
+  textOf: body =>
+    (body isKindOf: String) ifTrue: [body] ifFalse: [body asStringUnchecked]
 
   headSocket: head => ((self socketWith: head) readHeaders) at: 4
 
   chunkedHead =>
-    "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "transfer-encoding: chunked"
-      ++ self nl
+    "POST /x HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "transfer-encoding: chunked" ++ self nl
       ++ self nl
 
   testNoBodyReadsEmpty =>
@@ -346,14 +328,8 @@ TestCase subclass: HTTP1SocketTest
     self assert: socket2 equals: socket
 
   testContentLengthExact =>
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
-      ++ self nl
-      ++ "hello"
+    head := "POST /x HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 5" ++ self nl
+      ++ self nl ++ "hello"
     socket := self headSocket: head
     {tag, body, socket2} := socket readData: self emptyOpts
     self assert: tag equals: #ok
@@ -363,14 +339,8 @@ TestCase subclass: HTTP1SocketTest
     self assert: (self textOf: socket2 buffer) equals: ""
 
   testContentLengthMore =>
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
-      ++ self nl
-      ++ "hello"
+    head := "POST /x HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 5" ++ self nl
+      ++ self nl ++ "hello"
     socket := self headSocket: head
     {tag, body, socket2} := socket readData: (self lengthOpts: 2)
     self assert: tag equals: #more
@@ -381,12 +351,7 @@ TestCase subclass: HTTP1SocketTest
     self assert: socket3 readState equals: #read
 
   testContentLengthZero =>
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 0"
-      ++ self nl
+    head := "POST /x HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 0" ++ self nl
       ++ self nl
     socket := self headSocket: head
     {tag, body, socket2} := socket readData: self emptyOpts
@@ -395,16 +360,8 @@ TestCase subclass: HTTP1SocketTest
     self assert: socket2 readState equals: #read
 
   testContentLengthKeepsRest =>
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
-      ++ self nl
-      ++ "helloGET /next HTTP/1.1"
-      ++ self nl
-      ++ self nl
+    head := "POST /x HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 5" ++ self nl
+      ++ self nl ++ "helloGET /next HTTP/1.1" ++ self nl ++ self nl
     socket := self headSocket: head
     {tag, body, socket2} := socket readData: self emptyOpts
     self assert: tag equals: #ok
@@ -413,12 +370,7 @@ TestCase subclass: HTTP1SocketTest
 
   testContentLengthFromSocket =>
     pair := self loopbackPair
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
+    head := "POST /x HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 5" ++ self nl
       ++ self nl
     (Erlang gen_tcp) send: (pair at: 2) with: head
     socket := ((HTTP1Socket new withSocket: (pair at: 1)) readHeaders) at: 4
@@ -430,14 +382,8 @@ TestCase subclass: HTTP1SocketTest
 
   testContentLengthSplit =>
     pair := self loopbackPair
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
-      ++ self nl
-      ++ "hel"
+    head := "POST /x HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 5" ++ self nl
+      ++ self nl ++ "hel"
     (Erlang gen_tcp) send: (pair at: 2) with: head
     socket := ((HTTP1Socket new withSocket: (pair at: 1)) readHeaders) at: 4
     (Erlang gen_tcp) send: (pair at: 2) with: "lo"
@@ -447,14 +393,8 @@ TestCase subclass: HTTP1SocketTest
     self closeLoopback: pair
 
   testReadDataAfterRead =>
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
-      ++ self nl
-      ++ "hello"
+    head := "POST /x HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 5" ++ self nl
+      ++ self nl ++ "hello"
     socket := self headSocket: head
     socket2 := (socket readData: self emptyOpts) at: 3
     {tag, body, socket3} := socket2 readData: self emptyOpts
@@ -463,76 +403,42 @@ TestCase subclass: HTTP1SocketTest
     self assert: socket3 equals: socket2
 
   testChunkedSingle =>
-    socket := self
-      headSocket: (self chunkedHead
-        ++ "5"
-        ++ self nl
-        ++ "hello"
-        ++ self nl
-        ++ "0"
-        ++ self nl
-        ++ self nl)
+    socket := self headSocket: (self chunkedHead ++ "5" ++ self nl ++ "hello" ++ self nl ++ "0"
+      ++ self nl ++ self nl
+    )
     {tag, body, socket2} := socket readData: self emptyOpts
     self assert: tag equals: #ok
     self assert: (self textOf: body) equals: "hello"
     self assert: socket2 readState equals: #read
 
   testChunkedMultiple =>
-    socket := self
-      headSocket: (self chunkedHead
-        ++ "5"
-        ++ self nl
-        ++ "hello"
-        ++ self nl
-        ++ "6"
-        ++ self nl
-        ++ " world"
-        ++ self nl
-        ++ "0"
-        ++ self nl
-        ++ self nl)
+    socket := self headSocket: (self chunkedHead ++ "5" ++ self nl ++ "hello" ++ self nl ++ "6"
+      ++ self nl ++ " world" ++ self nl ++ "0" ++ self nl ++ self nl
+    )
     {tag, body, _s2} := socket readData: self emptyOpts
     self assert: tag equals: #ok
     self assert: (self textOf: body) equals: "hello world"
 
   testChunkedExtensions =>
-    socket := self
-      headSocket: (self chunkedHead
-        ++ "5;ext=x"
-        ++ self nl
-        ++ "hello"
-        ++ self nl
-        ++ "0"
-        ++ self nl
-        ++ self nl)
+    socket := self headSocket: (self chunkedHead ++ "5;ext=x" ++ self nl ++ "hello" ++ self nl
+      ++ "0" ++ self nl ++ self nl
+    )
     {tag, body, _s2} := socket readData: self emptyOpts
     self assert: tag equals: #ok
     self assert: (self textOf: body) equals: "hello"
 
   testChunkedUppercase =>
-    socket := self
-      headSocket: (self chunkedHead
-        ++ "A"
-        ++ self nl
-        ++ "0123456789"
-        ++ self nl
-        ++ "0"
-        ++ self nl
-        ++ self nl)
+    socket := self headSocket: (self chunkedHead ++ "A" ++ self nl ++ "0123456789" ++ self nl ++ "0"
+      ++ self nl ++ self nl
+    )
     {tag, body, _s2} := socket readData: self emptyOpts
     self assert: tag equals: #ok
     self assert: (self textOf: body) equals: "0123456789"
 
   testChunkedMore =>
-    socket := self
-      headSocket: (self chunkedHead
-        ++ "B"
-        ++ self nl
-        ++ "hello world"
-        ++ self nl
-        ++ "0"
-        ++ self nl
-        ++ self nl)
+    socket := self headSocket: (self chunkedHead ++ "B" ++ self nl ++ "hello world" ++ self nl
+      ++ "0" ++ self nl ++ self nl
+    )
     {tag, body, socket2} := socket readData: (self lengthOpts: 5)
     self assert: tag equals: #more
     self assert: (self textOf: body) equals: "hello"
@@ -542,15 +448,9 @@ TestCase subclass: HTTP1SocketTest
     self assert: socket3 readState equals: #read
 
   testChunkedResumeHexDigit =>
-    socket := self
-      headSocket: (self chunkedHead
-        ++ "F"
-        ++ self nl
-        ++ "0123456789abcde"
-        ++ self nl
-        ++ "0"
-        ++ self nl
-        ++ self nl)
+    socket := self headSocket: (self chunkedHead ++ "F" ++ self nl ++ "0123456789abcde" ++ self nl
+      ++ "0" ++ self nl ++ self nl
+    )
     {tag, body, socket2} := socket readData: (self lengthOpts: 5)
     self assert: tag equals: #more
     self assert: (self textOf: body) equals: "01234"
@@ -560,45 +460,25 @@ TestCase subclass: HTTP1SocketTest
     self assert: socket3 readState equals: #read
 
   testChunkedTrailers =>
-    socket := self
-      headSocket: (self chunkedHead
-        ++ "5"
-        ++ self nl
-        ++ "hello"
-        ++ self nl
-        ++ "0"
-        ++ self nl
-        ++ "x-t: 1"
-        ++ self nl
-        ++ self nl)
+    socket := self headSocket: (self chunkedHead ++ "5" ++ self nl ++ "hello" ++ self nl ++ "0"
+      ++ self nl ++ "x-t: 1" ++ self nl ++ self nl
+    )
     {tag, body, socket2} := socket readData: self emptyOpts
     self assert: tag equals: #ok
     self assert: (self textOf: body) equals: "hello"
     self assert: socket2 readState equals: #read
 
   testChunkedBadHex =>
-    socket := self
-      headSocket: (self chunkedHead
-        ++ "5g"
-        ++ self nl
-        ++ "hello"
-        ++ self nl
-        ++ "0"
-        ++ self nl
-        ++ self nl)
+    socket := self headSocket: (self chunkedHead ++ "5g" ++ self nl ++ "hello" ++ self nl ++ "0"
+      ++ self nl ++ self nl
+    )
     self assertRaises: [socket readData: self emptyOpts] message: "Unable to parse chunk size"
     self assertRaisesStatus: [socket readData: self emptyOpts] status: 400
 
   testChunkedRejectsSign =>
-    plus := self
-      headSocket: (self chunkedHead
-        ++ "+5"
-        ++ self nl
-        ++ "hello"
-        ++ self nl
-        ++ "0"
-        ++ self nl
-        ++ self nl)
+    plus := self headSocket: (self chunkedHead ++ "+5" ++ self nl ++ "hello" ++ self nl ++ "0"
+      ++ self nl ++ self nl
+    )
     self assertRaises: [plus readData: self emptyOpts] message: "Unable to parse chunk size"
     minus := self headSocket: (self chunkedHead ++ "-0" ++ self nl ++ self nl)
     self assertRaises: [minus readData: self emptyOpts] message: "Unable to parse chunk size"
@@ -611,13 +491,9 @@ TestCase subclass: HTTP1SocketTest
       message: "Malformed chunked encoding request body"
 
   testChunkedHeaderTooLong =>
-    socket := self
-      headSocket: (self chunkedHead
-        ++ "AAAAAAAAAAAAAAAAAAAAA"
-        ++ self nl
-        ++ "0"
-        ++ self nl
-        ++ self nl)
+    socket := self headSocket: (self chunkedHead ++ "AAAAAAAAAAAAAAAAAAAAA" ++ self nl ++ "0"
+      ++ self nl ++ self nl
+    )
     self
       assertRaisesStarting: [socket readData: self emptyOpts]
       message: "Was not able to parse a chunk size"
@@ -627,13 +503,8 @@ TestCase subclass: HTTP1SocketTest
     self assertRaises: [socket readData: self emptyOpts] message: "Unable to parse chunk size"
 
   testUnsupportedTransferEncoding =>
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "transfer-encoding: gzip"
-      ++ self nl
-      ++ self nl
+    head := "POST /x HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "transfer-encoding: gzip"
+      ++ self nl ++ self nl
     socket := self headSocket: head
     self assertRaises: [socket readData: self emptyOpts] message: "Unsupported transfer-encoding"
     self assertRaisesStatus: [socket readData: self emptyOpts] status: 400
@@ -652,12 +523,7 @@ TestCase subclass: HTTP1SocketTest
 
   testBodyReadTimeoutOpt =>
     pair := self loopbackPair
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
+    head := "POST /x HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 5" ++ self nl
       ++ self nl
     (Erlang gen_tcp) send: (pair at: 2) with: head
     socket := ((HTTP1Socket new withSocket: (pair at: 1)) readHeaders) at: 4
@@ -665,14 +531,8 @@ TestCase subclass: HTTP1SocketTest
     self closeLoopback: pair
 
   testInvalidReadOpt =>
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
-      ++ self nl
-      ++ "hello"
+    head := "POST /x HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 5" ++ self nl
+      ++ self nl ++ "hello"
     socket := self headSocket: head
     self
       assertRaises: [socket readData: #{#length => "lots"}]
@@ -681,10 +541,12 @@ TestCase subclass: HTTP1SocketTest
   // ===== Write path (Bandit: send_headers, send_data, ensure_completed, send_on_error) =====
 
   /// A version-set socket on the server side of pair.
-  writer: pair version: version => (HTTP1Socket new withSocket: (pair at: 1)) withVersion: version
+  writer: pair version: version =>
+    (HTTP1Socket new withSocket: (pair at: 1)) withVersion: version
 
   /// Exactly n bytes from the raw client side.
-  clientRead: pair bytes: n => (Loopback clientRead: pair bytes: n) asStringUnchecked
+  clientRead: pair bytes: n =>
+    (Loopback clientRead: pair bytes: n) asStringUnchecked
 
   testSendRawCoalescesHeadAndBody =>
     pair := self loopbackPair
@@ -847,19 +709,8 @@ TestCase subclass: HTTP1SocketTest
     self assert: done buffer asStringUnchecked equals: "GET"
 
   testEnsureCompletedDrainsChunked =>
-    head := "POST /x HTTP/1.1"
-      ++ self nl
-      ++ "transfer-encoding: chunked"
-      ++ self nl
-      ++ self nl
-      ++ "3"
-      ++ self nl
-      ++ "abc"
-      ++ self nl
-      ++ "0"
-      ++ self nl
-      ++ self nl
-      ++ "next"
+    head := "POST /x HTTP/1.1" ++ self nl ++ "transfer-encoding: chunked" ++ self nl ++ self nl
+      ++ "3" ++ self nl ++ "abc" ++ self nl ++ "0" ++ self nl ++ self nl ++ "next"
     done := (self headSocket: head) ensureCompleted
     self assert: done readState equals: #read
     self assert: done buffer asStringUnchecked equals: "next"

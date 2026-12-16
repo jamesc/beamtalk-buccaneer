@@ -16,14 +16,15 @@ TestCase subclass: LoggingTest
     ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#packet, #raw}, {#active, false})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, false})
+    ) unwrap
 
   portOf: srv => (srv listenerInfo unwrap) at: 2
 
   testRaiseLogsShortBanner =>
     path := LogCapture attach: self tableName
-    srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex | Error signal: "boom-log-short-1"]}) unwrap
+    srv := (Buccaneer start: #{#port => 0, #handler => [:ex | Error signal: "boom-log-short-1"]}
+    ) unwrap
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
     resp := Loopback responseOn: client body: 0
@@ -34,23 +35,22 @@ TestCase subclass: LoggingTest
     self assert: (content includesSubstring: "** (Error) boom-log-short-1")
     // Class-side Pipeline methods render as `Pipeline class>>sel` since
     // beamtalk's BT-4815 frame renderer; accept either side.
-    self
-      assert: ((content includesSubstring: "Pipeline class>>") or: [
-        content includesSubstring: "Pipeline>>"
-      ])
+    self assert: ((content includesSubstring: "Pipeline class>>")
+      or: [content includesSubstring: "Pipeline>>"]
+    )
     self assert: (srv stop: 5000) isOk
 
   testVerboseProtocolError =>
     path := LogCapture attach: self tableName
-    srv := (Buccaneer
-      start: #{
-        #port => 0,
-        #http => #{#logProtocolErrors => #verbose},
-        #handler => [:ex |
-          raw := (ex readAll: 8000000) value
-          ex sendResp: 200 headers: #() body: raw asStringUnchecked
-        ]
-      }) unwrap
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #http => #{#logProtocolErrors => #verbose},
+      #handler => [:ex |
+        raw := (ex readAll: 8000000) value
+        ex sendResp: 200 headers: #() body: raw asStringUnchecked
+      ]
+    }
+    ) unwrap
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp)
       send: client
@@ -65,8 +65,11 @@ TestCase subclass: LoggingTest
 
   testShortProtocolError =>
     path := LogCapture attach: self tableName
-    srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]}) unwrap
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]
+    }
+    ) unwrap
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: "GARBAGE\r\n\r\n"
     resp := Loopback responseOn: client body: 0
@@ -79,21 +82,20 @@ TestCase subclass: LoggingTest
     // shared with every class running in parallel (a NotSentError from an
     // h2 test also carries a Pipeline stack), so look at this entry only.
     stacked := content lines select: [:l |
-      (l includesSubstring: "Request line HTTP error") and: [
-        (l includesSubstring: "Pipeline class>>") or: [l includesSubstring: "Pipeline>>"]
-      ]
+      (l includesSubstring: "Request line HTTP error")
+        and: [(l includesSubstring: "Pipeline class>>") or: [l includesSubstring: "Pipeline>>"]]
     ]
     self assert: stacked isEmpty
     self assert: (srv stop: 5000) isOk
 
   testProtocolErrorDisabled =>
     path := LogCapture attach: self tableName
-    srv := (Buccaneer
-      start: #{
-        #port => 0,
-        #http => #{#logProtocolErrors => false},
-        #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]
-      }) unwrap
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #http => #{#logProtocolErrors => false},
+      #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]
+    }
+    ) unwrap
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: "GARBAGE-zz-nolog-4\r\n\r\n"
     resp := Loopback responseOn: client body: 0
@@ -126,9 +128,8 @@ TestCase subclass: LoggingTest
     "** (TransportError) Unrecoverable error: #" ++ reason asString
 
   closureLogged: content =>
-    BuccaneerLogger clientClosureReasons anySatisfy: [:r |
-      content includesSubstring: (self closureLine: r)
-    ]
+    BuccaneerLogger clientClosureReasons
+      anySatisfy: [:r | content includesSubstring: (self closureLine: r)]
 
   /// The capture once this server's closure line is in it, for up to
   /// three seconds (LogCapture await: matches one token, and a leaked
@@ -145,8 +146,11 @@ TestCase subclass: LoggingTest
 
   testClientClosureSilentByDefault =>
     path := LogCapture attach: self tableName
-    srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]}) unwrap
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]
+    }
+    ) unwrap
     self closeMidBody: (self portOf: srv)
     Timer sleep: 3500
     LogCapture detach: self tableName
@@ -156,12 +160,12 @@ TestCase subclass: LoggingTest
 
   testClientClosureLoggedWhenEnabled =>
     path := LogCapture attach: self tableName
-    srv := (Buccaneer
-      start: #{
-        #port => 0,
-        #http => #{#logClientClosures => #short},
-        #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]
-      }) unwrap
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #http => #{#logClientClosures => #short},
+      #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]
+    }
+    ) unwrap
     self closeMidBody: (self portOf: srv)
     content := self awaitClosure: path
     LogCapture detach: self tableName

@@ -16,9 +16,9 @@ typed Object subclass: WebSocketSocket
   /// - `data` (Binary) — the frame body.
   /// - `compressed` (Boolean) — set RSV1 for a negotiated deflate.
   class sealed sendFrame: socket :: Socket
-    type: type :: Symbol
-    data: data :: Binary
-    compressed: compressed :: Boolean -> Result(Nil, Object) =>
+      type: type :: Symbol
+      data: data :: Binary
+      compressed: compressed :: Boolean -> Result(Nil, Object) =>
     frame := type match: [
       #text -> ((TextFrame new withFin: true) withCompressed: compressed) withData: data;
       #binary -> ((BinaryFrame new withFin: true) withCompressed: compressed) withData: data;
@@ -45,8 +45,8 @@ typed Object subclass: WebSocketSocket
   /// - `code` (Integer) — the close code.
   /// - `reason` (Binary) — the close reason.
   class sealed close: socket :: Socket
-    code: code :: Integer
-    reason: reason :: Binary -> Result(Nil, Object) =>
+      code: code :: Integer
+      reason: reason :: Binary -> Result(Nil, Object) =>
     frame := (ConnectionCloseFrame new withCode: code) withReason: reason
     (socket send: (Frame serialize: frame)) isError ifTrue: [^Result error: #closed]
     socket shutdown: #write

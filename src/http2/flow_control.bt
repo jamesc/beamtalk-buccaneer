@@ -12,7 +12,7 @@ typed Object subclass: FlowControl
 
   /// After receiving dataSize bytes, answer {newWindow, incrementToSend}.
   class sealed computeRecvWindow: window :: Integer
-    dataSize: data :: Integer -> Tuple(Integer, Integer) =>
+      dataSize: data :: Integer -> Tuple(Integer, Integer) =>
     updated := window - data
     updated > self minWindowSize ifTrue: [^{updated, 0}]
     newWindow := (updated + self maxWindowIncrement) < self maxWindowSize
@@ -22,8 +22,7 @@ typed Object subclass: FlowControl
 
   /// Grow the send window, or error when it would exceed the maximum.
   class sealed updateSendWindow: current :: Integer
-    increment: inc :: Integer -> Result(Integer, String) =>
-    current + inc > self maxWindowSize ifTrue: [
-      ^Result error: "Invalid WINDOW_UPDATE increment RFC9113§6.9.1"
-    ]
+      increment: inc :: Integer -> Result(Integer, String) =>
+    current + inc > self maxWindowSize
+      ifTrue: [^Result error: "Invalid WINDOW_UPDATE increment RFC9113§6.9.1"]
     Result ok: current + inc

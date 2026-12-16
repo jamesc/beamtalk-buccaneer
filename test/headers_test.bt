@@ -59,8 +59,10 @@ TestCase subclass: HeadersTest
 
   // ===== getContentLength (Bandit: get_content_length/1) =====
   testParsesNonNegativeIntegers =>
-    (#("0", "1", "100", "101", "420", "999999999", "0010")
-      zip: #(0, 1, 100, 101, 420, 999999999, 10))
+    (#("0", "1", "100", "101", "420", "999999999", "0010") zip: #(
+      0, 1, 100, 101, 420, 999999999, 10
+    )
+    )
       do: [:pair |
         header := #({"content-length", pair at: 1})
         self assert: (Headers getContentLength: header) unwrap equals: (pair at: 2)
@@ -100,14 +102,16 @@ TestCase subclass: HeadersTest
       self assert: (Headers getContentLength: header) isError
     ]
 
-  testAbsentContentLengthIsNil => self assert: (Headers getContentLength: #()) unwrap equals: nil
+  testAbsentContentLengthIsNil =>
+    self assert: (Headers getContentLength: #()) unwrap equals: nil
 
   testRepeatedContentLengthHeaderIsError =>
     headers := #({"content-length", "5"}, {"content-length", "5"})
     self assert: (Headers getContentLength: headers) isError
 
   // ===== tokenListMember (Bandit: token_list_member?/2) =====
-  testTokenListNilValue => self deny: (Headers tokenListMember: nil token: "close")
+  testTokenListNilValue =>
+    self deny: (Headers tokenListMember: nil token: "close")
 
   testTokenListBareValue =>
     self assert: (Headers tokenListMember: "close" token: "close")
@@ -130,23 +134,23 @@ TestCase subclass: HeadersTest
     self deny: (Headers headerContainsToken: #() name: "vary" token: "accept-encoding")
 
   testHeaderTokenValue =>
-    self
-      assert: (Headers
-        headerContainsToken: #({"vary", "accept-encoding"})
-        name: "vary"
-        token: "accept-encoding")
-    self
-      deny: (Headers
-        headerContainsToken: #({"vary", "accept-language"})
-        name: "vary"
-        token: "accept-encoding")
+    self assert: (Headers
+      headerContainsToken: #({"vary", "accept-encoding"})
+      name: "vary"
+      token: "accept-encoding"
+    )
+    self deny: (Headers
+      headerContainsToken: #({"vary", "accept-language"})
+      name: "vary"
+      token: "accept-encoding"
+    )
 
   testHeaderTokenNameCaseInsensitive =>
-    self
-      assert: (Headers
-        headerContainsToken: #({"Vary", "Accept-Encoding"})
-        name: "vary"
-        token: "accept-encoding")
+    self assert: (Headers
+      headerContainsToken: #({"Vary", "Accept-Encoding"})
+      name: "vary"
+      token: "accept-encoding"
+    )
 
   testHeaderTokenScansRepeats =>
     headers := #({"vary", "accept-language"}, {"vary", "accept-encoding"})

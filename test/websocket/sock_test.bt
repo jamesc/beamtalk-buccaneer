@@ -55,7 +55,8 @@ TestCase subclass: SockTest
     {status, _} := WebSocketClient handshake: client
     self assert: status equals: "HTTP/1.1 101 Switching Protocols"
 
-  textOf: client :: Tuple -> String => (WebSocketClient recvText: client) asStringUnchecked
+  textOf: client :: Tuple -> String =>
+    (WebSocketClient recvText: client) asStringUnchecked
 
   deflatedTextOf: client :: Tuple -> String =>
     (WebSocketClient recvDeflatedText: client) asStringUnchecked
@@ -134,7 +135,8 @@ TestCase subclass: SockTest
   testInitPush =>
     self eachScheme: [:opts :scheme |
       sock := (((self testSock withInitAnswer: #push) withInitFrames: #({#text, "init"}))
-        withInAnswer: #record)
+        withInAnswer: #record
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
@@ -149,7 +151,8 @@ TestCase subclass: SockTest
   testInitReply =>
     self eachScheme: [:opts :scheme |
       sock := (((self testSock withInitAnswer: #reply) withInitFrames: #({#text, "init"}))
-        withInAnswer: #record)
+        withInAnswer: #record
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
@@ -207,8 +210,11 @@ TestCase subclass: SockTest
 
   testInitList =>
     self eachScheme: [:opts :scheme |
-      sock := ((self testSock withInitAnswer: #push)
-        withInitFrames: #({#pong, "PONG"}, {#text, "TEXT"}))
+      sock := ((self testSock withInitAnswer: #push) withInitFrames: #(
+        {#pong, "PONG"},
+        {#text, "TEXT"}
+      )
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
@@ -240,9 +246,9 @@ TestCase subclass: SockTest
       self assert: (WebSocketClient recvClose: client) equals: (self closeBytes: 1011)
       self assert: (self awaitClosed: client) equals: true
       self assert: self awaitTerm equals: {#error, #abnormal}
-      self
-        assert: ((LogCapture await: "(stop) #abnormal" in: log)
-          includesSubstring: "(stop) #abnormal")
+      self assert: ((LogCapture await: "(stop) #abnormal" in: log)
+        includesSubstring: "(stop) #abnormal"
+      )
       self assert: (srv stop: 5000) isOk
     ]
 
@@ -260,8 +266,11 @@ TestCase subclass: SockTest
 
   testInitCloseWithCodeAndMessages =>
     self eachScheme: [:opts :scheme |
-      sock := (((self testSock withInitAnswer: #stop) withInitCode: 5555)
-        withInitFrames: #({#text, "first"}, {#text, "second"}))
+      sock := (((self testSock withInitAnswer: #stop) withInitCode: 5555) withInitFrames: #(
+        {#text, "first"},
+        {#text, "second"}
+      )
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
@@ -318,25 +327,38 @@ TestCase subclass: SockTest
       self
         assert: (WebSocketClient recvClose: client)
         equals: (self closeBytes: 5555 detail: "BOOM")
-      self assert: (self awaitClosed: client) equals: true
-      self assert: self awaitTerm equals: #normal
+      self
+        assert: (self awaitClosed: client)
+        equals: true
+      self
+        assert: self awaitTerm
+        equals: #normal
       self assert: (srv stop: 5000) isOk
     ]
 
   testInitCloseWithCodeAndDetailAndMessages =>
     self eachScheme: [:opts :scheme |
-      sock := ((((self testSock withInitAnswer: #stop) withInitCode: 5555) withInitDetail: "BOOM")
-        withInitFrames: #({#text, "first"}, {#text, "second"}))
+      sock := ((((self testSock withInitAnswer: #stop) withInitCode: 5555) withInitDetail: "BOOM"
+      ) withInitFrames: #({#text, "first"}, {#text, "second"})
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
-      self assert: (self textOf: client) equals: "first"
-      self assert: (self textOf: client) equals: "second"
+      self
+        assert: (self textOf: client)
+        equals: "first"
+      self
+        assert: (self textOf: client)
+        equals: "second"
       self
         assert: (WebSocketClient recvClose: client)
         equals: (self closeBytes: 5555 detail: "BOOM")
-      self assert: (self awaitClosed: client) equals: true
-      self assert: self awaitTerm equals: #normal
+      self
+        assert: (self awaitClosed: client)
+        equals: true
+      self
+        assert: self awaitTerm
+        equals: #normal
       self assert: (srv stop: 5000) isOk
     ]
 
@@ -457,8 +479,8 @@ TestCase subclass: SockTest
 
   testHandleInList =>
     self eachScheme: [:opts :scheme |
-      sock := ((self testSock withInAnswer: #push)
-        withInFrames: #({#pong, "PONG"}, {#text, "TEXT"}))
+      sock := ((self testSock withInAnswer: #push) withInFrames: #({#pong, "PONG"}, {#text, "TEXT"})
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
@@ -493,9 +515,9 @@ TestCase subclass: SockTest
       self assert: (WebSocketClient recvClose: client) equals: (self closeBytes: 1011)
       self assert: (self awaitClosed: client) equals: true
       self assert: self awaitTerm equals: {#error, #abnormal}
-      self
-        assert: ((LogCapture await: "(stop) #abnormal" in: log)
-          includesSubstring: "(stop) #abnormal")
+      self assert: ((LogCapture await: "(stop) #abnormal" in: log)
+        includesSubstring: "(stop) #abnormal"
+      )
       self assert: (srv stop: 5000) isOk
     ]
 
@@ -514,8 +536,11 @@ TestCase subclass: SockTest
 
   testHandleInCloseWithCodeAndMessages =>
     self eachScheme: [:opts :scheme |
-      sock := (((self testSock withInAnswer: #stop) withInCode: 5555)
-        withInFrames: #({#text, "first"}, {#text, "second"}))
+      sock := (((self testSock withInAnswer: #stop) withInCode: 5555) withInFrames: #(
+        {#text, "first"},
+        {#text, "second"}
+      )
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
@@ -577,26 +602,39 @@ TestCase subclass: SockTest
       self
         assert: (WebSocketClient recvClose: client)
         equals: (self closeBytes: 5555 detail: "BOOM")
-      self assert: (self awaitClosed: client) equals: true
-      self assert: self awaitTerm equals: #normal
+      self
+        assert: (self awaitClosed: client)
+        equals: true
+      self
+        assert: self awaitTerm
+        equals: #normal
       self assert: (srv stop: 5000) isOk
     ]
 
   testHandleInCloseWithCodeAndDetailAndMessages =>
     self eachScheme: [:opts :scheme |
-      sock := ((((self testSock withInAnswer: #stop) withInCode: 5555) withInDetail: "BOOM")
-        withInFrames: #({#text, "first"}, {#text, "second"}))
+      sock := ((((self testSock withInAnswer: #stop) withInCode: 5555) withInDetail: "BOOM"
+      ) withInFrames: #({#text, "first"}, {#text, "second"})
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
       WebSocketClient sendText: client data: "OK"
-      self assert: (self textOf: client) equals: "first"
-      self assert: (self textOf: client) equals: "second"
+      self
+        assert: (self textOf: client)
+        equals: "first"
+      self
+        assert: (self textOf: client)
+        equals: "second"
       self
         assert: (WebSocketClient recvClose: client)
         equals: (self closeBytes: 5555 detail: "BOOM")
-      self assert: (self awaitClosed: client) equals: true
-      self assert: self awaitTerm equals: #normal
+      self
+        assert: (self awaitClosed: client)
+        equals: true
+      self
+        assert: self awaitTerm
+        equals: #normal
       self assert: (srv stop: 5000) isOk
     ]
 
@@ -743,8 +781,11 @@ TestCase subclass: SockTest
 
   testHandleControlList =>
     self eachScheme: [:opts :scheme |
-      sock := ((self testSock withControlAnswer: #push)
-        withControlFrames: #({#pong, "PONG"}, {#text, "TEXT"}))
+      sock := ((self testSock withControlAnswer: #push) withControlFrames: #(
+        {#pong, "PONG"},
+        {#text, "TEXT"}
+      )
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
@@ -782,9 +823,9 @@ TestCase subclass: SockTest
       self assert: (WebSocketClient recvClose: client) equals: (self closeBytes: 1011)
       self assert: (self awaitClosed: client) equals: true
       self assert: self awaitTerm equals: {#error, #abnormal}
-      self
-        assert: ((LogCapture await: "(stop) #abnormal" in: log)
-          includesSubstring: "(stop) #abnormal")
+      self assert: ((LogCapture await: "(stop) #abnormal" in: log)
+        includesSubstring: "(stop) #abnormal"
+      )
       self assert: (srv stop: 5000) isOk
     ]
 
@@ -804,8 +845,9 @@ TestCase subclass: SockTest
 
   testHandleControlCloseWithCodeAndMessages =>
     self eachScheme: [:opts :scheme |
-      sock := (((self testSock withControlAnswer: #stop) withControlCode: 5555)
-        withControlFrames: #({#text, "first"}, {#text, "second"}))
+      sock := (((self testSock withControlAnswer: #stop) withControlCode: 5555
+      ) withControlFrames: #({#text, "first"}, {#text, "second"})
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
@@ -864,7 +906,8 @@ TestCase subclass: SockTest
   testHandleControlCloseWithCodeAndDetail =>
     self eachScheme: [:opts :scheme |
       sock := (((self testSock withControlAnswer: #stop) withControlCode: 5555)
-        withControlDetail: "BOOM")
+        withControlDetail: "BOOM"
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
@@ -873,28 +916,41 @@ TestCase subclass: SockTest
       self
         assert: (WebSocketClient recvClose: client)
         equals: (self closeBytes: 5555 detail: "BOOM")
-      self assert: (self awaitClosed: client) equals: true
-      self assert: self awaitTerm equals: #normal
+      self
+        assert: (self awaitClosed: client)
+        equals: true
+      self
+        assert: self awaitTerm
+        equals: #normal
       self assert: (srv stop: 5000) isOk
     ]
 
   testHandleControlCloseWithCodeAndDetailAndMessages =>
     self eachScheme: [:opts :scheme |
       sock := ((((self testSock withControlAnswer: #stop) withControlCode: 5555)
-        withControlDetail: "BOOM")
-        withControlFrames: #({#text, "first"}, {#text, "second"}))
+        withControlDetail: "BOOM"
+      ) withControlFrames: #({#text, "first"}, {#text, "second"})
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
       WebSocketClient sendPing: client data: "OK"
       WebSocketClient recvPong: client
-      self assert: (self textOf: client) equals: "first"
-      self assert: (self textOf: client) equals: "second"
+      self
+        assert: (self textOf: client)
+        equals: "first"
+      self
+        assert: (self textOf: client)
+        equals: "second"
       self
         assert: (WebSocketClient recvClose: client)
         equals: (self closeBytes: 5555 detail: "BOOM")
-      self assert: (self awaitClosed: client) equals: true
-      self assert: self awaitTerm equals: #normal
+      self
+        assert: (self awaitClosed: client)
+        equals: true
+      self
+        assert: self awaitTerm
+        equals: #normal
       self assert: (srv stop: 5000) isOk
     ]
 
@@ -994,8 +1050,11 @@ TestCase subclass: SockTest
 
   testHandleInfoList =>
     self eachScheme: [:opts :scheme |
-      sock := (((self pidSock) withInfoAnswer: #push)
-        withInfoFrames: #({#pong, "PONG"}, {#text, "TEXT"}))
+      sock := (((self pidSock) withInfoAnswer: #push) withInfoFrames: #(
+        {#pong, "PONG"},
+        {#text, "TEXT"}
+      )
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
@@ -1039,9 +1098,9 @@ TestCase subclass: SockTest
       self assert: (WebSocketClient recvClose: client) equals: (self closeBytes: 1011)
       self assert: (self awaitClosed: client) equals: true
       self assert: self awaitTerm equals: {#error, #abnormal}
-      self
-        assert: ((LogCapture await: "(stop) #abnormal" in: log)
-          includesSubstring: "(stop) #abnormal")
+      self assert: ((LogCapture await: "(stop) #abnormal" in: log)
+        includesSubstring: "(stop) #abnormal"
+      )
       self assert: (srv stop: 5000) isOk
     ]
 
@@ -1063,8 +1122,11 @@ TestCase subclass: SockTest
 
   testHandleInfoCloseWithCodeAndMessages =>
     self eachScheme: [:opts :scheme |
-      sock := ((((self pidSock) withInfoAnswer: #stop) withInfoCode: 5555)
-        withInfoFrames: #({#text, "first"}, {#text, "second"}))
+      sock := ((((self pidSock) withInfoAnswer: #stop) withInfoCode: 5555) withInfoFrames: #(
+        {#text, "first"},
+        {#text, "second"}
+      )
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
@@ -1141,15 +1203,20 @@ TestCase subclass: SockTest
       self
         assert: (WebSocketClient recvClose: client)
         equals: (self closeBytes: 5555 detail: "BOOM")
-      self assert: (self awaitClosed: client) equals: true
-      self assert: self awaitTerm equals: #normal
+      self
+        assert: (self awaitClosed: client)
+        equals: true
+      self
+        assert: self awaitTerm
+        equals: #normal
       self assert: (srv stop: 5000) isOk
     ]
 
   testHandleInfoCloseWithCodeAndDetailAndMessages =>
     self eachScheme: [:opts :scheme |
-      sock := (((((self pidSock) withInfoAnswer: #stop) withInfoCode: 5555) withInfoDetail: "BOOM")
-        withInfoFrames: #({#text, "first"}, {#text, "second"}))
+      sock := (((((self pidSock) withInfoAnswer: #stop) withInfoCode: 5555) withInfoDetail: "BOOM"
+      ) withInfoFrames: #({#text, "first"}, {#text, "second"})
+      )
       srv := self serverWith: sock options: opts upgrade: #{}
       client := self clientFor: scheme port: (self portOf: srv)
       self shake: client
@@ -1157,13 +1224,21 @@ TestCase subclass: SockTest
       self assert: (self textOf: client) equals: "pid"
       pid := self pidOfTest
       (Erlang erlang) send: pid with: "OK"
-      self assert: (self textOf: client) equals: "first"
-      self assert: (self textOf: client) equals: "second"
+      self
+        assert: (self textOf: client)
+        equals: "first"
+      self
+        assert: (self textOf: client)
+        equals: "second"
       self
         assert: (WebSocketClient recvClose: client)
         equals: (self closeBytes: 5555 detail: "BOOM")
-      self assert: (self awaitClosed: client) equals: true
-      self assert: self awaitTerm equals: #normal
+      self
+        assert: (self awaitClosed: client)
+        equals: true
+      self
+        assert: self awaitTerm
+        equals: #normal
       self assert: (srv stop: 5000) isOk
     ]
 
@@ -1180,9 +1255,8 @@ TestCase subclass: SockTest
     Timer sleep: 100
     content := File readAll: log
     self
-      assert: (content isError or: [
-        (content value includesSubstring: "UndefinedFunctionError") not
-      ])
+      assert: (content isError or: [(content value includesSubstring: "UndefinedFunctionError") not]
+      )
       equals: true
     self assert: (srv stop: 5000) isOk
 

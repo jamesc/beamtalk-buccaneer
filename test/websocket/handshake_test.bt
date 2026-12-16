@@ -142,7 +142,8 @@ TestCase subclass: HandshakeTest
     blob := self headersBlob: headers
     self
       assert: (blob
-        includesSubstring: "sec-websocket-extensions: permessage-deflate;server_no_context_takeover")
+        includesSubstring: ("sec-websocket-extensions: permessage-deflate;"
+          ++ "server_no_context_takeover"))
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
 
@@ -162,7 +163,8 @@ TestCase subclass: HandshakeTest
     blob := self headersBlob: headers
     self
       assert: (blob
-        includesSubstring: "sec-websocket-extensions: permessage-deflate;client_no_context_takeover")
+        includesSubstring: ("sec-websocket-extensions: permessage-deflate;"
+          ++ "client_no_context_takeover"))
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
 

@@ -250,75 +250,37 @@ typed Value subclass: BuccaneerConfig
 
   class topLevelKeys -> List(Symbol) =>
     #(
-      #handler,
-      #scheme,
-      #port,
-      #ip,
-      #inet,
-      #inet6,
-      #keyfile,
-      #certfile,
-      #otpApp,
-      #cipherSuite,
-      #displayHandler,
-      #startupLog,
-      #catalina,
-      #http,
-      #http1,
-      #http2,
-      #websocket
+      #handler, #scheme, #port, #ip, #inet, #inet6, #keyfile, #certfile, #otpApp, #cipherSuite,
+      #displayHandler, #startupLog, #catalina, #http, #http1, #http2, #websocket
     )
 
   class httpKeys -> List(Symbol) =>
     #(
-      #compress,
-      #responseEncodings,
-      #deflateOptions,
-      #zstdOptions,
-      #logExceptionsWithStatusCodes,
-      #logProtocolErrors,
-      #logClientClosures
+      #compress, #responseEncodings, #deflateOptions, #zstdOptions, #logExceptionsWithStatusCodes,
+      #logProtocolErrors, #logClientClosures
     )
 
   class http1Keys -> List(Symbol) =>
     #(
-      #enabled,
-      #maxRequestLineLength,
-      #maxHeaderLength,
-      #maxHeaderCount,
-      #maxRequests,
-      #clearProcessDict,
-      #gcEveryNKeepaliveRequests,
-      #logUnknownMessages
+      #enabled, #maxRequestLineLength, #maxHeaderLength, #maxHeaderCount, #maxRequests,
+      #clearProcessDict, #gcEveryNKeepaliveRequests, #logUnknownMessages
     )
 
   class http2Keys -> List(Symbol) =>
     #(
-      #enabled,
-      #maxHeaderBlockSize,
-      #maxRequests,
-      #maxResetStreamRate,
-      #sendfileChunkSize,
-      #defaultLocalSettings,
-      #logStreamErrors
+      #enabled, #maxHeaderBlockSize, #maxRequests, #maxResetStreamRate, #sendfileChunkSize,
+      #defaultLocalSettings, #logStreamErrors
     )
 
   class websocketKeys -> List(Symbol) =>
     #(
-      #enabled,
-      #maxFrameSize,
-      #maxFragmentedMessageSize,
-      #validateTextFrames,
-      #compress,
-      #deflateOptions,
-      #maxInflateRatio,
-      #primitiveOpsModule,
-      #logProtocolErrors
+      #enabled, #maxFrameSize, #maxFragmentedMessageSize, #validateTextFrames, #compress,
+      #deflateOptions, #maxInflateRatio, #primitiveOpsModule, #logProtocolErrors
     )
 
   class validateKeys: options :: ConfigOptions
-    known: known :: List(Symbol)
-    name: section :: String -> Nil =>
+      known: known :: List(Symbol)
+      name: section :: String -> Nil =>
     illegal := options keys reject: [:key | known includes: key]
     illegal isEmpty ifFalse: [
       Error signal: ("Unsupported key(s) in " ++ section ++ " config: " ++ illegal printString)
@@ -328,12 +290,10 @@ typed Value subclass: BuccaneerConfig
   class checkHandler: opts :: ConfigOptions -> Object =>
     handler := opts at: #handler ifAbsent: [nil]
     handler isNil ifTrue: [Error signal: "A value is required for #handler"]
-    (handler isKindOf: Actor) ifTrue: [
-      Error signal: "Invalid value for #handler: must not be an Actor"
-    ]
-    ((handler isKindOf: Block) or: [handler respondsTo: #call:]) ifFalse: [
-      Error signal: "Invalid value for #handler"
-    ]
+    (handler isKindOf: Actor)
+      ifTrue: [Error signal: "Invalid value for #handler: must not be an Actor"]
+    ((handler isKindOf: Block) or: [handler respondsTo: #call:])
+      ifFalse: [Error signal: "Invalid value for #handler"]
     handler
 
   /// Fail fast on logging verbosity typos: these are read on error
@@ -350,9 +310,9 @@ typed Value subclass: BuccaneerConfig
       _ -> Error signal: "Invalid value for #compress"
     ]
     (http at: #responseEncodings ifAbsent: [#()]) match: [
-      l :: List -> (l allSatisfy: [:e :: Object | e isKindOf: String]) ifFalse: [
-        Error signal: "Invalid value for #responseEncodings"
-      ];
+      l :: List ->
+        (l allSatisfy: [:e :: Object | e isKindOf: String])
+          ifFalse: [Error signal: "Invalid value for #responseEncodings"];
       _ -> Error signal: "Invalid value for #responseEncodings"
     ]
     #(#deflateOptions, #zstdOptions) do: [:key :: Symbol |
@@ -383,14 +343,12 @@ typed Value subclass: BuccaneerConfig
   /// connection, where a bad one would crash or silently misbehave.
   /// The `#deflateOptions` contents are checked when zlib opens them.
   class checkWebSocketOptions: ws :: WebSocketOptions -> Nil =>
-    #(#maxFrameSize, #maxFragmentedMessageSize, #maxInflateRatio) do: [:key |
-      self checkPositiveInteger: ws key: key
-    ]
+    #(#maxFrameSize, #maxFragmentedMessageSize, #maxInflateRatio)
+      do: [:key | self checkPositiveInteger: ws key: key]
     #(#enabled, #compress, #validateTextFrames) do: [:key | self checkBoolean: ws key: key]
     (ws includesKey: #deflateOptions) ifTrue: [
-      ((ws at: #deflateOptions) isKindOf: Dictionary) ifFalse: [
-        Error signal: "Invalid value for #deflateOptions"
-      ]
+      ((ws at: #deflateOptions) isKindOf: Dictionary)
+        ifFalse: [Error signal: "Invalid value for #deflateOptions"]
     ]
     nil
 
@@ -416,9 +374,8 @@ typed Value subclass: BuccaneerConfig
   ///   the zlib strategy.
   class checkUpgradeOptions: opts :: ConfigOptions -> Nil =>
     self validateKeys: opts known: self upgradeOptionKeys name: "websocket upgrade"
-    (opts includesKey: #timeout) ifTrue: [
-      (opts at: #timeout) isNil ifFalse: [self checkPositiveInteger: opts key: #timeout]
-    ]
+    (opts includesKey: #timeout)
+      ifTrue: [(opts at: #timeout) isNil ifFalse: [self checkPositiveInteger: opts key: #timeout]]
     self checkBoolean: opts key: #compress
     self checkPositiveInteger: opts key: #maxInflateRatio
     self
@@ -475,8 +432,8 @@ typed Value subclass: BuccaneerConfig
 
   /// Raise unless `key` is absent or its value passes `valid`.
   class checkValue: opts :: ConfigOptions
-    key: key :: Symbol
-    valid: valid :: Block(Object, Boolean) -> Nil =>
+      key: key :: Symbol
+      valid: valid :: Block(Object, Boolean) -> Nil =>
     (opts includesKey: key) ifFalse: [^nil]
     (valid value: (opts at: key)) ifFalse: [Error signal: ("Invalid value for #" ++ key asString)]
     nil
@@ -500,24 +457,22 @@ typed Value subclass: BuccaneerConfig
     n
 
   class section: opts :: ConfigOptions
-    name: key :: Symbol
-    keys: known :: List(Symbol) -> ConfigOptions =>
+      name: key :: Symbol
+      keys: known :: List(Symbol) -> ConfigOptions =>
     raw := opts at: key ifAbsent: [^Dictionary new]
-    (raw isKindOf: Dictionary) ifFalse: [
-      Error signal: ("Invalid config for section: " ++ key asString)
-    ]
+    (raw isKindOf: Dictionary)
+      ifFalse: [Error signal: ("Invalid config for section: " ++ key asString)]
     dict := raw
     self validateKeys: dict known: known name: key asString
     dict
 
   class catalinaSection: opts :: ConfigOptions
-    port: port :: Integer
-    scheme: scheme :: Scheme -> ConfigOptions =>
+      port: port :: Integer
+      scheme: scheme :: Scheme -> ConfigOptions =>
     base := self section: opts name: #catalina keys: ServerConfig optionNames
     withTransport := base
-    (base includesKey: #transport) ifFalse: [
-      scheme =:= #https ifTrue: [withTransport := base at: #transport put: SSLTransport]
-    ]
+    (base includesKey: #transport)
+      ifFalse: [scheme =:= #https ifTrue: [withTransport := base at: #transport put: SSLTransport]]
     withPort := withTransport
     (withTransport includesKey: #port) ifFalse: [withPort := withTransport at: #port put: port]
     extra := self convenienceTransportOptions: opts scheme: scheme
@@ -544,9 +499,8 @@ typed Value subclass: BuccaneerConfig
     trans := catalina at: #transportOptions ifAbsent: [nil]
     trans match: [
       d :: Dictionary -> d includesKey: key;
-      l :: List -> l anySatisfy: [:opt :: Object |
-        (opt isKindOf: Tuple) and: [(opt at: 1) =:= key]
-      ];
+      l :: List ->
+        l anySatisfy: [:opt :: Object | (opt isKindOf: Tuple) and: [(opt at: 1) =:= key]];
       _ -> false
     ]
 
@@ -567,21 +521,20 @@ typed Value subclass: BuccaneerConfig
   /// Raw options from the top-level conveniences: {#key, value} pairs and
   /// bare atoms, as Catalina's transportOptions takes them.
   class convenienceTransportOptions: opts :: ConfigOptions
-    scheme: scheme :: Scheme -> List(Object) =>
+      scheme: scheme :: Scheme -> List(Object) =>
     out := #()
     (opts at: #ip ifAbsent: [nil]) ifNotNil: [:addr | out := out add: {#ip, addr}]
     out := self addFlag: #inet from: opts to: out
     out := self addFlag: #inet6 from: opts to: out
     scheme =:= #https ifTrue: [
-      #(#keyfile, #certfile, #otpApp, #cipherSuite) do: [:key |
-        (opts at: key ifAbsent: [nil]) ifNotNil: [:v | out := out add: {key, v}]
-      ]
+      #(#keyfile, #certfile, #otpApp, #cipherSuite)
+        do: [:key | (opts at: key ifAbsent: [nil]) ifNotNil: [:v | out := out add: {key, v}]]
     ]
     out
 
   class addFlag: name :: Symbol
-    from: opts :: ConfigOptions
-    to: out :: List(Object) -> List(Object) =>
+      from: opts :: ConfigOptions
+      to: out :: List(Object) -> List(Object) =>
     raw := opts at: name ifAbsent: [false]
     raw =:= true ifTrue: [^out add: name]
     raw =:= false ifTrue: [^out]
@@ -632,7 +585,6 @@ typed Value subclass: BuccaneerConfig
   /// How stream errors are logged: #short (default), #verbose or false.
   http2LogStreamErrors -> Object =>
     raw := self http2 at: #logStreamErrors ifAbsent: [^#short]
-    (raw =:= #short or: [raw =:= #verbose or: [raw =:= false]]) ifFalse: [
-      Error signal: "Invalid value for #logStreamErrors"
-    ]
+    (raw =:= #short or: [raw =:= #verbose or: [raw =:= false]])
+      ifFalse: [Error signal: "Invalid value for #logStreamErrors"]
     raw

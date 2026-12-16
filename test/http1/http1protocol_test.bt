@@ -13,16 +13,17 @@ TestCase subclass: HTTP1ProtocolTest
     ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#packet, #raw}, {#active, false})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, false})
+    ) unwrap
 
   server =>
-    (Buccaneer
-      start: #{
-        #port => 0,
-        #handler => [:ex |
-          ex sendResp: 200 headers: #() body: (ex method ++ "|" ++ ex path ++ "|" ++ ex host)
-        ]
-      }) unwrap
+    (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex |
+        ex sendResp: 200 headers: #() body: (ex method ++ "|" ++ ex path ++ "|" ++ ex host)
+      ]
+    }
+    ) unwrap
 
   /// Send `req`, answer head plus `n` body bytes, closing the client.
   scenario: port request: req body: n =>
@@ -150,27 +151,21 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   readingServer =>
-    (Buccaneer
-      start: #{
-        #port => 0,
-        #handler => [:ex |
-          raw := (ex readAll: 8000000) value
-          hd := ex header: "x-echo"
-          hdStr := hd isNil ifTrue: ["-"] ifFalse: [hd asStringUnchecked]
-          ex
-            sendResp: 200
-            headers: #()
-            body: (ex method
-              ++ "|"
-              ++ ex path
-              ++ "|"
-              ++ ex host
-              ++ "|"
-              ++ hdStr
-              ++ "|"
-              ++ raw asStringUnchecked)
-        ]
-      }) unwrap
+    (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex |
+        raw := (ex readAll: 8000000) value
+        hd := ex header: "x-echo"
+        hdStr := hd isNil ifTrue: ["-"] ifFalse: [hd asStringUnchecked]
+        ex
+          sendResp: 200
+          headers: #()
+          body: (ex method ++ "|" ++ ex path ++ "|" ++ ex host ++ "|" ++ hdStr ++ "|"
+            ++ raw asStringUnchecked
+          )
+      ]
+    }
+    ) unwrap
 
   /// The socket is closed after the response; the next recv errors #closed.
   assertClosed: client =>
@@ -287,11 +282,11 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   test204SendsNoBody =>
-    noBody := (Buccaneer
-      start: #{
-        #port => 0,
-        #handler => [:ex | ex sendResp: 204 headers: #() body: "should-not-send"]
-      }) unwrap
+    noBody := (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex | ex sendResp: 204 headers: #() body: "should-not-send"]
+    }
+    ) unwrap
     port := (noBody listenerInfo unwrap) at: 2
     resp := self scenario: port request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n" body: 0
     self assert: (resp startsWith: "HTTP/1.1 204 No Content\r\n")
@@ -341,12 +336,12 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testMaxRequests1 =>
-    srv := (Buccaneer
-      start: #{
-        #port => 0,
-        #http1 => #{#maxRequests => 1},
-        #handler => [:ex | ex sendResp: 200 headers: #() body: ex path]
-      }) unwrap
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #http1 => #{#maxRequests => 1},
+      #handler => [:ex | ex sendResp: 200 headers: #() body: ex path]
+    }
+    ) unwrap
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp) send: client with: "GET /a HTTP/1.1\r\nhost: x\r\n\r\n"
@@ -371,7 +366,8 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   // ===== Phase 3: sendfile =====
-  sendfileServer: handler => (Buccaneer start: #{#port => 0, #handler => handler}) unwrap
+  sendfileServer: handler =>
+    (Buccaneer start: #{#port => 0, #handler => handler}) unwrap
 
   testSendFullFile =>
     srv := self sendfileServer: [:ex |
@@ -532,8 +528,7 @@ TestCase subclass: HTTP1ProtocolTest
     (Erlang gen_tcp)
       send: client
       with: "POST /up HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n64\r\n"
-        ++ ("A" repeat: 100)
-        ++ "\r\n0\r\n\r\n"
+        ++ ("A" repeat: 100) ++ "\r\n0\r\n\r\n"
     resp := Loopback responseOn: client body: 3
     self assert: ((resp asStringUnchecked) endsWith: "100")
     (Erlang gen_tcp) close: client
@@ -573,9 +568,8 @@ TestCase subclass: HTTP1ProtocolTest
   // ===== Phase 3: chunked responses =====
   chunkedReply: client =>
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
-      head := head concat: (((Erlang gen_tcp) recv: client with: 1 with: 2000) unwrap)
-    ]
+    [(head includesSubstring: "\r\n\r\n") not]
+      whileTrue: [head := head concat: (((Erlang gen_tcp) recv: client with: 1 with: 2000) unwrap)]
     head asStringUnchecked
 
   chunkedRest: client bytes: n =>

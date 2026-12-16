@@ -25,24 +25,18 @@ sealed typed Object subclass: FrameCodec
   /// matched in a second `match:` with the size in a local.
   class h2Frame: bin :: Binary -> Tuple | Nil =>
     bin match: [
-      <<
-        len:24,
-        type:8,
-        flags:8,
-        _r:1,
-        sid:31,
-        rest/binary
-      >> -> self h2Payload: rest length: len type: type flags: flags stream: sid;
+      <<len:24, type:8, flags:8, _r:1, sid:31, rest/binary>> ->
+        self h2Payload: rest length: len type: type flags: flags stream: sid;
       _ -> nil
     ]
 
   // A size taken only from a parameter counts as unused (BT-4097), so
   // the guard mentions it.
   class h2Payload: rest :: Binary
-    length: len :: Integer
-    type: type :: Integer
-    flags: flags :: Integer
-    stream: sid :: Integer -> Tuple | Nil =>
+      length: len :: Integer
+      type: type :: Integer
+      flags: flags :: Integer
+      stream: sid :: Integer -> Tuple | Nil =>
     rest match: [
       <<payload:len/binary, tail/binary>> when: [len >= 0] -> {type, flags, sid, payload, tail};
       _ -> nil
@@ -52,9 +46,9 @@ sealed typed Object subclass: FrameCodec
   /// the payload, as iodata: a list of the nine header bytes and the
   /// payload binary, ready for `Socket send:`.
   class h2Serialize: type :: Integer
-    flags: flags :: Integer
-    stream: sid :: Integer
-    payload: payload :: Binary -> List =>
+      flags: flags :: Integer
+      stream: sid :: Integer
+      payload: payload :: Binary -> List =>
     len := (Erlang erlang byte_size: payload)
     #(
       #(
@@ -80,56 +74,42 @@ sealed typed Object subclass: FrameCodec
   /// separate matches (BT-4096).
   class wsFrame: bin :: Binary -> Tuple | Nil =>
     bin match: [
-      <<
-        fin:1,
-        rsv:3,
-        op:4,
-        masked:1,
-        len7:7,
-        rest/binary
-      >> -> self wsLength: rest short: len7 fin: fin rsv: rsv opcode: op masked: masked;
+      <<fin:1, rsv:3, op:4, masked:1, len7:7, rest/binary>> ->
+        self wsLength: rest short: len7 fin: fin rsv: rsv opcode: op masked: masked;
       _ -> nil
     ]
 
   class wsLength: bin :: Binary
-    short: len7 :: Integer
-    fin: fin :: Integer
-    rsv: rsv :: Integer
-    opcode: op :: Integer
-    masked: masked :: Integer -> Tuple | Nil =>
-    len7 < 126 ifTrue: [
-      ^self wsPayload: bin length: len7 fin: fin rsv: rsv opcode: op masked: masked
-    ]
+      short: len7 :: Integer
+      fin: fin :: Integer
+      rsv: rsv :: Integer
+      opcode: op :: Integer
+      masked: masked :: Integer -> Tuple | Nil =>
+    len7 < 126
+      ifTrue: [^self wsPayload: bin length: len7 fin: fin rsv: rsv opcode: op masked: masked]
     len7 =:= 126 ifTrue: [
       ^bin match: [
-        <<
-          len:16,
-          rest/binary
-        >> -> self wsPayload: rest length: len fin: fin rsv: rsv opcode: op masked: masked;
+        <<len:16, rest/binary>> ->
+          self wsPayload: rest length: len fin: fin rsv: rsv opcode: op masked: masked;
         _ -> nil
       ]
     ]
     bin match: [
-      <<
-        len:64,
-        rest/binary
-      >> -> self wsPayload: rest length: len fin: fin rsv: rsv opcode: op masked: masked;
+      <<len:64, rest/binary>> ->
+        self wsPayload: rest length: len fin: fin rsv: rsv opcode: op masked: masked;
       _ -> nil
     ]
 
   class wsPayload: bin :: Binary
-    length: len :: Integer
-    fin: fin :: Integer
-    rsv: rsv :: Integer
-    opcode: op :: Integer
-    masked: masked :: Integer -> Tuple | Nil =>
+      length: len :: Integer
+      fin: fin :: Integer
+      rsv: rsv :: Integer
+      opcode: op :: Integer
+      masked: masked :: Integer -> Tuple | Nil =>
     masked =:= 1 ifTrue: [
       ^bin match: [
-        <<
-          key:4/binary,
-          payload:len/binary,
-          rest/binary
-        >> when: [len >= 0] -> {fin, rsv, op, key, self unmask: payload key: key, rest};
+        <<key:4/binary, payload:len/binary, rest/binary>> when: [len >= 0] ->
+          {fin, rsv, op, key, self unmask: payload key: key, rest};
         _ -> nil
       ]
     ]
@@ -181,13 +161,8 @@ sealed typed Object subclass: FrameCodec
     skip := 8 - p
     max := (1 bitShift: p) - 1
     bin match: [
-      <<
-        _flags:skip,
-        v:p,
-        rest/binary
-      >> when: [skip >= 0] -> v < max
-        ifTrue: [{v, rest}]
-        ifFalse: [self hpackRest: rest value: max shift: 0];
+      <<_flags:skip, v:p, rest/binary>> when: [skip >= 0] ->
+        v < max ifTrue: [{v, rest}] ifFalse: [self hpackRest: rest value: max shift: 0];
       _ -> nil
     ]
 
@@ -204,8 +179,8 @@ sealed typed Object subclass: FrameCodec
   /// RFC 7541 5.1 encoding with an n-bit prefix and the high bits
   /// `flags` (already shifted), as a list of bytes.
   class hpackEncode: value :: Integer
-    prefix: p :: Integer
-    flags: flags :: Integer -> List(Integer) =>
+      prefix: p :: Integer
+      flags: flags :: Integer -> List(Integer) =>
     max := (1 bitShift: p) - 1
     value < max ifTrue: [^#(flags bitOr: value)]
     out := #(flags bitOr: max)

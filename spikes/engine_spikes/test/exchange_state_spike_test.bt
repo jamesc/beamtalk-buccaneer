@@ -50,7 +50,8 @@ typed TestCase subclass: ExchangeStateSpikeTest
         {#buccaneer_exchange, _r} -> true;
         _ -> false
       ]
-    ]) size
+    ]
+    ) size
     count =:= 1 ifFalse: [leak := leak ++ " exchanges={count}"]
     ex state =:= #unset ifFalse: [leak := leak ++ " state"]
     ex bytesRead =:= 0 ifFalse: [leak := leak ++ " bytesRead"]
@@ -83,9 +84,8 @@ typed TestCase subclass: ExchangeStateSpikeTest
         {status, _h, body, rest} := SpikeClient read: sock buffer: buffer
         buffer := rest
         expected := (i % 5) =:= 1 ifTrue: ["ok {i} 0123456789abcdef"] ifFalse: ["ok {i}"]
-        (status =:= 200 and: [body asStringUnchecked =:= expected]) ifFalse: [
-          bad size < 5 ifTrue: [bad := bad addFirst: {i, status, body}]
-        ]
+        (status =:= 200 and: [body asStringUnchecked =:= expected])
+          ifFalse: [bad size < 5 ifTrue: [bad := bad addFirst: {i, status, body}]]
       ]
     elapsed := self micros - started
     SpikeClient close: sock
@@ -124,7 +124,9 @@ typed TestCase subclass: ExchangeStateSpikeTest
       assert: ((raised match: [
         e :: SpikeNotOwner -> e message;
         _ -> ""
-      ]) startsWith: "not_owner: an Exchange can only be used from the process")
+      ]
+      ) startsWith: "not_owner: an Exchange can only be used from the process"
+      )
 
   testFinishedExchangeRaises -> Nil =>
     ex := SpikeExchange open: SpikeRequest new socket: nil buffer: ""

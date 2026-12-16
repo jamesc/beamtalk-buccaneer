@@ -29,22 +29,15 @@ TestCase subclass: ExchangeTest
   getHead => "GET / HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ self nl
 
   postHead: body =>
-    "POST /p HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: "
-      ++ (Erlang erlang byte_size: body) printString
-      ++ self nl
-      ++ self nl
-      ++ body
+    "POST /p HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: "
+      ++ (Erlang erlang byte_size: body) printString ++ self nl ++ self nl ++ body
 
   // ===== the request =====
   testRequestAccessors =>
     st := (((((ExchangeState new withScheme: #https) withHost: "example.com") withPort: 8443)
-      withPath: "/a/b")
-      withQuery: "x=1")
-      withHeaders: #({"host", "example.com"}, {"x-a", "1"}, {"x-a", "2"})
+      withPath: "/a/b"
+    ) withQuery: "x=1"
+    ) withHeaders: #({"host", "example.com"}, {"x-a", "1"}, {"x-a", "2"})
     ex := Exchange open: st
     self assert: ex method equals: "GET"
     self assert: ex scheme equals: #https
@@ -111,7 +104,9 @@ TestCase subclass: ExchangeTest
       assert: ((raised match: [
         e :: NotOwner -> e message;
         _ -> ""
-      ]) startsWith: "not_owner: an Exchange can only be used from the process")
+      ]
+      ) startsWith: "not_owner: an Exchange can only be used from the process"
+      )
 
   testFinishedExchangeRaises =>
     ex := Exchange open: ExchangeState new
@@ -177,20 +172,8 @@ TestCase subclass: ExchangeTest
 
   testBodyCompleteChunked =>
     pair := Loopback pairWithReadTimeout: 5000
-    head := "POST /p HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "transfer-encoding: chunked"
-      ++ self nl
-      ++ self nl
-      ++ "3"
-      ++ self nl
-      ++ "abc"
-      ++ self nl
-      ++ "0"
-      ++ self nl
-      ++ self nl
+    head := "POST /p HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "transfer-encoding: chunked"
+      ++ self nl ++ self nl ++ "3" ++ self nl ++ "abc" ++ self nl ++ "0" ++ self nl ++ self nl
     ex := self open: pair request: head
     self deny: ex bodyComplete
     ex readBody unwrap
@@ -231,14 +214,8 @@ TestCase subclass: ExchangeTest
 
   testReadBodyTimeout =>
     pair := Loopback pairWithReadTimeout: 5000
-    head := "POST /p HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
-      ++ self nl
-      ++ "he"
+    head := "POST /p HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 5" ++ self nl
+      ++ self nl ++ "he"
     ex := self open: pair request: head
     self assert: (ex readBody: #{#readTimeout => 100}) equals: (Result error: #timeout)
     ex forget
@@ -246,14 +223,8 @@ TestCase subclass: ExchangeTest
 
   testReadBodyClosed =>
     pair := Loopback pairWithReadTimeout: 5000
-    head := "POST /p HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
-      ++ self nl
-      ++ "he"
+    head := "POST /p HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 5" ++ self nl
+      ++ self nl ++ "he"
     ex := self open: pair request: head
     (Erlang gen_tcp) close: (pair at: 2)
     self assert: ex readBody equals: (Result error: #closed)
@@ -262,15 +233,8 @@ TestCase subclass: ExchangeTest
 
   testReadBodyMalformedChunkRaises =>
     pair := Loopback pairWithReadTimeout: 5000
-    head := "POST /p HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "transfer-encoding: chunked"
-      ++ self nl
-      ++ self nl
-      ++ "ZZZ"
-      ++ self nl
+    head := "POST /p HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "transfer-encoding: chunked"
+      ++ self nl ++ self nl ++ "ZZZ" ++ self nl
     ex := self open: pair request: head
     raised := [ex readBody] on: HTTPError do: [:e | e]
     self assert: raised message equals: "Unable to parse chunk size"
@@ -395,9 +359,8 @@ TestCase subclass: ExchangeTest
   chunkedHead: pair =>
     client := pair at: 2
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
-      head := head concat: (((Erlang gen_tcp) recv: client with: 1 with: 2000) unwrap)
-    ]
+    [(head includesSubstring: "\r\n\r\n") not]
+      whileTrue: [head := head concat: (((Erlang gen_tcp) recv: client with: 1 with: 2000) unwrap)]
     head asStringUnchecked
 
   chunkedBody: pair bytes: n =>
@@ -534,16 +497,8 @@ TestCase subclass: ExchangeTest
 
   testReadBodySends100Continue =>
     pair := Loopback pairWithReadTimeout: 5000
-    head := "POST /p HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 3"
-      ++ self nl
-      ++ "expect: 100-continue"
-      ++ self nl
-      ++ self nl
-      ++ "123"
+    head := "POST /p HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 3" ++ self nl
+      ++ "expect: 100-continue" ++ self nl ++ self nl ++ "123"
     (Erlang gen_tcp) send: (pair at: 2) with: head
     transport := ((HTTP1Socket new withSocket: (pair at: 1)) readHeaders) at: 4
     st := (ExchangeState new withTransport: transport) withMethod: "POST"
@@ -559,15 +514,8 @@ TestCase subclass: ExchangeTest
 
   testRespondWithoutReadingClosesUnhonoredExpect =>
     pair := Loopback pairWithReadTimeout: 5000
-    head := "POST /p HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 5"
-      ++ self nl
-      ++ "expect: 100-continue"
-      ++ self nl
-      ++ self nl
+    head := "POST /p HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 5" ++ self nl
+      ++ "expect: 100-continue" ++ self nl ++ self nl
     (Erlang gen_tcp) send: (pair at: 2) with: head
     transport := ((HTTP1Socket new withSocket: (pair at: 1)) readHeaders) at: 4
     st := (ExchangeState new withTransport: transport) withMethod: "POST"
@@ -639,15 +587,8 @@ TestCase subclass: ExchangeTest
 
   testReadBody100SendFailsClosed =>
     pair := Loopback pairWithReadTimeout: 5000
-    head := "POST /p HTTP/1.1"
-      ++ self nl
-      ++ "host: x"
-      ++ self nl
-      ++ "content-length: 3"
-      ++ self nl
-      ++ "expect: 100-continue"
-      ++ self nl
-      ++ self nl
+    head := "POST /p HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ "content-length: 3" ++ self nl
+      ++ "expect: 100-continue" ++ self nl ++ self nl
     (Erlang gen_tcp) send: (pair at: 2) with: head
     transport := ((HTTP1Socket new withSocket: (pair at: 1)) readHeaders) at: 4
     st := ((ExchangeState new withTransport: transport) withMethod: "POST") withExpectContinue: true

@@ -19,7 +19,8 @@ typed TestCase subclass: ParseCostSpikeTest
     nl := SpikeParser crlf
     "GET /hello/world?x=1 HTTP/1.1{nl}host: localhost:4000{nl}user-agent: spike/1.0{nl}accept: text/html,application/xhtml+xml{nl}accept-encoding: gzip, deflate{nl}accept-language: en-GB,en;q=0.9{nl}connection: keep-alive{nl}x-request-id: 6f1e1f5c-2a8b-4f0e-9d7e-1c2b3a4d5e6f{nl}{nl}"
 
-  parse: bytes :: String -> Tuple => (SpikeParser readHead: bytes socket: nil) unwrap
+  parse: bytes :: String -> Tuple =>
+    (SpikeParser readHead: bytes socket: nil) unwrap
 
   testParsesRequestLineAndHeaders -> Nil =>
     {req, rest} := self parse: self getRequest

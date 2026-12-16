@@ -26,8 +26,11 @@ TestCase subclass: BuccaneerConfigTest
   handlerBlock => [:ex | nil]
 
   testDocumentedExample =>
-    config := BuccaneerConfig
-      from: #{#handler => [:ex | nil], #port => 4001, #http1 => #{#maxRequests => 100}}
+    config := BuccaneerConfig from: #{
+      #handler => [:ex | nil],
+      #port => 4001,
+      #http1 => #{#maxRequests => 100}
+    }
     self assert: config port equals: 4001
     self assert: (config http1 at: #maxRequests) equals: 100
 
@@ -57,8 +60,10 @@ TestCase subclass: BuccaneerConfigTest
   testRejectsBadLoggingOptions =>
     self
       assertRaises: [
-        BuccaneerConfig
-          from: #{#handler => self handlerBlock, #http => #{#logProtocolErrors => #always}}
+        BuccaneerConfig from: #{
+          #handler => self handlerBlock,
+          #http => #{#logProtocolErrors => #always}
+        }
       ]
       message: "Invalid value for #logProtocolErrors"
     self
@@ -68,11 +73,10 @@ TestCase subclass: BuccaneerConfigTest
       message: "Invalid value for #logClientClosures"
     self
       assertRaises: [
-        BuccaneerConfig
-          from: #{
-            #handler => self handlerBlock,
-            #http => #{#logExceptionsWithStatusCodes => #always}
-          }
+        BuccaneerConfig from: #{
+          #handler => self handlerBlock,
+          #http => #{#logExceptionsWithStatusCodes => #always}
+        }
       ]
       message: "Invalid value for #logExceptionsWithStatusCodes"
 
@@ -91,29 +95,27 @@ TestCase subclass: BuccaneerConfigTest
       ]
 
   testAcceptsCompressionOptions =>
-    config := BuccaneerConfig
-      from: #{
-        #handler => self handlerBlock,
-        #http => #{
-          #compress => false,
-          #responseEncodings => #("gzip"),
-          #deflateOptions => #{#level => 0},
-          #zstdOptions => #{#checksumFlag => true}
-        }
+    config := BuccaneerConfig from: #{
+      #handler => self handlerBlock,
+      #http => #{
+        #compress => false,
+        #responseEncodings => #("gzip"),
+        #deflateOptions => #{#level => 0},
+        #zstdOptions => #{#checksumFlag => true}
       }
+    }
     self assert: (config http at: #compress) equals: false
     self assert: (config http at: #responseEncodings) equals: #("gzip")
 
   testAcceptsLoggingOptions =>
-    config := BuccaneerConfig
-      from: #{
-        #handler => self handlerBlock,
-        #http => #{
-          #logProtocolErrors => false,
-          #logClientClosures => #verbose,
-          #logExceptionsWithStatusCodes => #(500)
-        }
+    config := BuccaneerConfig from: #{
+      #handler => self handlerBlock,
+      #http => #{
+        #logProtocolErrors => false,
+        #logClientClosures => #verbose,
+        #logExceptionsWithStatusCodes => #(500)
       }
+    }
     self assert: (config http at: #logProtocolErrors) equals: false
     self assert: (config http at: #logClientClosures) equals: #verbose
     self assert: (config http at: #logExceptionsWithStatusCodes) equals: #(500)
@@ -207,8 +209,12 @@ TestCase subclass: BuccaneerConfigTest
     self assert: (trans at: #ip) equals: #loopback
 
   testHttpsConveniences =>
-    config := BuccaneerConfig
-      from: #{#handler => self handlerBlock, #scheme => #https, #keyfile => "k", #certfile => "c"}
+    config := BuccaneerConfig from: #{
+      #handler => self handlerBlock,
+      #scheme => #https,
+      #keyfile => "k",
+      #certfile => "c"
+    }
     trans :: Dictionary := config catalina at: #transportOptions
     self assert: (trans at: #keyfile) equals: "k"
     self assert: (trans at: #certfile) equals: "c"
@@ -229,46 +235,48 @@ TestCase subclass: BuccaneerConfigTest
     self assert: (trans at: #inet) equals: true
 
   testListenBufferJoinsListOptions =>
-    config := BuccaneerConfig
-      from: #{#handler => self handlerBlock, #catalina => #{#transportOptions => #(#inet6)}}
+    config := BuccaneerConfig from: #{
+      #handler => self handlerBlock,
+      #catalina => #{#transportOptions => #(#inet6)}
+    }
     trans :: List := config catalina at: #transportOptions
     self assert: (trans includes: {#buffer, 512})
     self assert: (trans includes: #inet6)
     self assert: config dynamicBuffer
 
   testUsersBufferWinsAndStaysFixed =>
-    config := BuccaneerConfig
-      from: #{
-        #handler => self handlerBlock,
-        #catalina => #{#transportOptions => #{#buffer => 9216}}
-      }
+    config := BuccaneerConfig from: #{
+      #handler => self handlerBlock,
+      #catalina => #{#transportOptions => #{#buffer => 9216}}
+    }
     trans :: Dictionary := config catalina at: #transportOptions
     self assert: (trans at: #buffer) equals: 9216
     self deny: config dynamicBuffer
 
   testUsersBufferInListWinsAndStaysFixed =>
-    config := BuccaneerConfig
-      from: #{
-        #handler => self handlerBlock,
-        #catalina => #{#transportOptions => #({#buffer, 4096})}
-      }
+    config := BuccaneerConfig from: #{
+      #handler => self handlerBlock,
+      #catalina => #{#transportOptions => #({#buffer, 4096})}
+    }
     trans :: List := config catalina at: #transportOptions
     self assert: trans equals: #({#buffer, 4096})
     self deny: config dynamicBuffer
 
   testPortPutNew =>
-    config := BuccaneerConfig
-      from: #{#handler => self handlerBlock, #port => 4000, #catalina => #{#port => 5000}}
+    config := BuccaneerConfig from: #{
+      #handler => self handlerBlock,
+      #port => 4000,
+      #catalina => #{#port => 5000}
+    }
     self assert: (config catalina at: #port) equals: 5000
     self assert: config port equals: 4000
 
   testListTransportOptions =>
-    config := BuccaneerConfig
-      from: #{
-        #handler => self handlerBlock,
-        #ip => #loopback,
-        #catalina => #{#transportOptions => #(#inet6)}
-      }
+    config := BuccaneerConfig from: #{
+      #handler => self handlerBlock,
+      #ip => #loopback,
+      #catalina => #{#transportOptions => #(#inet6)}
+    }
     trans :: List := config catalina at: #transportOptions
     self assert: (trans includes: #inet6)
     self assert: (trans includes: {#ip, #loopback})
@@ -276,23 +284,21 @@ TestCase subclass: BuccaneerConfigTest
   testBadTransportOptions =>
     self
       assertRaises: [
-        BuccaneerConfig
-          from: #{
-            #handler => self handlerBlock,
-            #ip => #loopback,
-            #catalina => #{#transportOptions => 42}
-          }
+        BuccaneerConfig from: #{
+          #handler => self handlerBlock,
+          #ip => #loopback,
+          #catalina => #{#transportOptions => 42}
+        }
       ]
       message: "Invalid #transportOptions in #catalina config"
 
   testHttpsSelectsSslTransport =>
-    config := BuccaneerConfig
-      from: #{
-        #handler => self handlerBlock,
-        #scheme => #https,
-        #certfile => "c.pem",
-        #keyfile => "k.pem"
-      }
+    config := BuccaneerConfig from: #{
+      #handler => self handlerBlock,
+      #scheme => #https,
+      #certfile => "c.pem",
+      #keyfile => "k.pem"
+    }
     self assert: ((config catalina at: #transport) =:= SSLTransport)
 
   testHttpKeepsTcpTransport =>
@@ -300,21 +306,22 @@ TestCase subclass: BuccaneerConfigTest
     self assert: ((config catalina at: #transport ifAbsent: [nil]) isNil)
 
   testExplicitTransportWinsOverScheme =>
-    config := BuccaneerConfig
-      from: #{
-        #handler => self handlerBlock,
-        #scheme => #https,
-        #certfile => "c.pem",
-        #keyfile => "k.pem",
-        #catalina => #{#transport => TCPTransport}
-      }
+    config := BuccaneerConfig from: #{
+      #handler => self handlerBlock,
+      #scheme => #https,
+      #certfile => "c.pem",
+      #keyfile => "k.pem",
+      #catalina => #{#transport => TCPTransport}
+    }
     self assert: ((config catalina at: #transport) =:= TCPTransport)
 
   assertBadWebSocket: key :: Symbol value: value =>
     self
       assertRaises: [
-        BuccaneerConfig
-          from: #{#handler => self handlerBlock, #websocket => (Dictionary new at: key put: value)}
+        BuccaneerConfig from: #{
+          #handler => self handlerBlock,
+          #websocket => (Dictionary new at: key put: value)
+        }
       ]
       message: ("Invalid value for #" ++ key asString)
 
@@ -335,74 +342,71 @@ TestCase subclass: BuccaneerConfigTest
     self assertBadWebSocket: #deflateOptions value: #(#level, 1)
 
   testAcceptsWebSocketValues =>
-    config := BuccaneerConfig
-      from: #{
-        #handler => self handlerBlock,
-        #websocket => #{
-          #maxFrameSize => 1000,
-          #maxFragmentedMessageSize => 2000,
-          #maxInflateRatio => 10,
-          #compress => true,
-          #validateTextFrames => false,
-          #enabled => true,
-          #deflateOptions => #{#level => 1}
-        }
+    config := BuccaneerConfig from: #{
+      #handler => self handlerBlock,
+      #websocket => #{
+        #maxFrameSize => 1000,
+        #maxFragmentedMessageSize => 2000,
+        #maxInflateRatio => 10,
+        #compress => true,
+        #validateTextFrames => false,
+        #enabled => true,
+        #deflateOptions => #{#level => 1}
       }
+    }
     self assert: (config websocket at: #maxFrameSize) equals: 1000
 
   /// BT-4736: the keys the shapes declare, reserved ones included, are
   /// accepted by the key validators.
   testAcceptsEveryShapeKey =>
-    config := BuccaneerConfig
-      from: #{
-        #handler => self handlerBlock,
-        #http => #{
-          #logProtocolErrors => #verbose,
-          #logClientClosures => #short,
-          #logExceptionsWithStatusCodes => 500,
-          #compress => false,
-          #responseEncodings => #("gzip"),
-          #deflateOptions => #{#level => 1},
-          #zstdOptions => #{}
-        },
-        #http1 => #{
-          #enabled => true,
-          #maxRequests => 10,
-          #maxRequestLineLength => 100,
-          #maxHeaderLength => 100,
-          #maxHeaderCount => 5,
-          #gcEveryNKeepaliveRequests => 5,
-          #logUnknownMessages => false,
-          #clearProcessDict => true
-        },
-        #http2 => #{
-          #enabled => true,
-          #maxHeaderBlockSize => 1000,
-          #maxRequests => 10,
-          #maxResetStreamRate => {500, 10000},
-          #sendfileChunkSize => 1000,
-          #defaultLocalSettings => #{},
-          #logStreamErrors => #short
-        },
-        #websocket => #{#primitiveOpsModule => nil, #logProtocolErrors => #verbose},
-        #catalina => #{#numAcceptors => 10, #readTimeout => #infinity}
-      }
+    config := BuccaneerConfig from: #{
+      #handler => self handlerBlock,
+      #http => #{
+        #logProtocolErrors => #verbose,
+        #logClientClosures => #short,
+        #logExceptionsWithStatusCodes => 500,
+        #compress => false,
+        #responseEncodings => #("gzip"),
+        #deflateOptions => #{#level => 1},
+        #zstdOptions => #{}
+      },
+      #http1 => #{
+        #enabled => true,
+        #maxRequests => 10,
+        #maxRequestLineLength => 100,
+        #maxHeaderLength => 100,
+        #maxHeaderCount => 5,
+        #gcEveryNKeepaliveRequests => 5,
+        #logUnknownMessages => false,
+        #clearProcessDict => true
+      },
+      #http2 => #{
+        #enabled => true,
+        #maxHeaderBlockSize => 1000,
+        #maxRequests => 10,
+        #maxResetStreamRate => {500, 10000},
+        #sendfileChunkSize => 1000,
+        #defaultLocalSettings => #{},
+        #logStreamErrors => #short
+      },
+      #websocket => #{#primitiveOpsModule => nil, #logProtocolErrors => #verbose},
+      #catalina => #{#numAcceptors => 10, #readTimeout => #infinity}
+    }
     self assert: (config http1 at: #maxRequests) equals: 10
     self assert: (config http2 at: #maxHeaderBlockSize) equals: 1000
     self assert: (config catalina at: #numAcceptors) equals: 10
 
   testAcceptsUpgradeOptions =>
     self assert: (BuccaneerConfig checkUpgradeOptions: #{}) isNil
-    self
-      assert: (BuccaneerConfig
-        checkUpgradeOptions: #{
-          #timeout => 100,
-          #compress => false,
-          #maxInflateRatio => 5,
-          #level => #best_speed,
-          #memLevel => 9,
-          #strategy => #rle
-        }) isNil
+    self assert: (BuccaneerConfig checkUpgradeOptions: #{
+      #timeout => 100,
+      #compress => false,
+      #maxInflateRatio => 5,
+      #level => #best_speed,
+      #memLevel => 9,
+      #strategy => #rle
+    }
+    ) isNil
     self assert: (BuccaneerConfig checkUpgradeOptions: #{#timeout => nil, #level => 0}) isNil
 
   testRejectsUnknownUpgradeOption =>

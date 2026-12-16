@@ -38,4 +38,5 @@ TestCase subclass: HTTPErrorTest
       ]
     self assert: caught
 
-  testShouldRaiseSignal => self should: [HTTPError signal: "boom"] raise: #signal
+  testShouldRaiseSignal =>
+    self should: [HTTPError signal: "boom"] raise: #signal

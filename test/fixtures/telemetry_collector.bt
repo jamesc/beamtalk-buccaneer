@@ -39,13 +39,15 @@ sealed typed Object subclass: TelemetryCollector
             at: #events
             put: ((table at: #events ifAbsent: [#()]) add: {event, measurements, metadata})
         ]
-      ]) unwrap
+      ]
+    ) unwrap
     nil
 
   class detach: name :: Symbol -> Nil => Telemetry detach: name
 
   /// The events recorded so far.
-  class eventsIn: name :: Symbol -> List(Tuple) => (Ets named: name) at: #events ifAbsent: [#()]
+  class eventsIn: name :: Symbol -> List(Tuple) =>
+    (Ets named: name) at: #events ifAbsent: [#()]
 
   /// The recorded events named `span` `suffix`.
   class events: span :: Symbol named: suffix :: Symbol in: name :: Symbol -> List(Tuple) =>

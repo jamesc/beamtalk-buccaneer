@@ -52,7 +52,8 @@ TestCase subclass: UpgradeTest
     sock := (TestSock new withTable: self termTable)
     srv := (Buccaneer
       start: #{#port => 0}
-      handler: [:ex | ex upgradeToWebSocket: sock options: #{#timeout => 250}]) unwrap
+      handler: [:ex | ex upgradeToWebSocket: sock options: #{#timeout => 250}]
+    ) unwrap
     client := WebSocketClient connect: (self portOf: srv)
     self shake: client
     WebSocketClient sendText: client data: "OK"
@@ -70,7 +71,8 @@ TestCase subclass: UpgradeTest
       handler: [:ex |
         headed := ex putRespHeader: "x-plug-set-header" value: "itsaheader"
         headed upgradeToWebSocket: sock options: #{}
-      ]) unwrap
+      ]
+    ) unwrap
     client := WebSocketClient connect: (self portOf: srv)
     {status, headers} := WebSocketClient handshake: client
     self assert: status equals: "HTTP/1.1 101 Switching Protocols"
@@ -85,7 +87,8 @@ TestCase subclass: UpgradeTest
     sock := (TestSock new withTable: self termTable)
     srv := (Buccaneer
       start: #{#port => 0, #displayHandler => self telePlug}
-      handler: [:ex | ex upgradeToWebSocket: sock options: #{}]) unwrap
+      handler: [:ex | ex upgradeToWebSocket: sock options: #{}]
+    ) unwrap
     client := WebSocketClient connect: (self portOf: srv)
     self shake: client
     stop := TelemetryCollector await: #request named: #stop in: self reqTable

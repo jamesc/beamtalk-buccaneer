@@ -66,7 +66,7 @@ Object subclass: Buccaneer
   /// srv stop: 5000
   /// ```
   class sealed start: options :: ConfigOptions
-    handler: handler :: Block(Exchange, Object) -> Result(ServerSupervisor, Error) =>
+      handler: handler :: Block(Exchange, Object) -> Result(ServerSupervisor, Error) =>
     self start: (options at: #handler put: handler)
 
   /// Catalina's options: its section plus this engine's handler.
@@ -86,12 +86,8 @@ Object subclass: Buccaneer
   class sealed logStartup: config :: BuccaneerConfig server: srv :: ServerSupervisor -> Nil =>
     level := config startupLog
     level =:= false ifTrue: [^nil]
-    line := "Running "
-      ++ config displayHandler printString
-      ++ " with Buccaneer "
-      ++ self version
-      ++ " at "
-      ++ (self boundAddress: (srv listenerInfo unwrap) scheme: config scheme)
+    line := "Running " ++ config displayHandler printString ++ " with Buccaneer " ++ self version
+      ++ " at " ++ (self boundAddress: (srv listenerInfo unwrap) scheme: config scheme)
     meta := #{#domain => #(#buccaneer), #plug => config displayHandler}
     level match: [
       #emergency -> Logger error: line metadata: meta;
@@ -111,9 +107,8 @@ Object subclass: Buccaneer
     address := addr at: 1
     port := addr at: 2
     tag := scheme asString
-    (address isKindOf: Tuple) ifFalse: [
-      ^(address printString) ++ " " ++ port printString ++ " (" ++ tag ++ ")"
-    ]
+    (address isKindOf: Tuple)
+      ifFalse: [^(address printString) ++ " " ++ port printString ++ " (" ++ tag ++ ")"]
     host := ((Erlang inet) ntoa: address) match: [
       r :: Result -> address printString;
       h -> h asString

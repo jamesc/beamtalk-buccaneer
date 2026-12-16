@@ -20,13 +20,15 @@ TestCase subclass: HTTP1UpgradeTest
     Ets new: self termTable type: #set
     self
 
-  tearDown => (Ets exists: self termTable) ifTrue: [(Ets named: self termTable) delete]
+  tearDown =>
+    (Ets exists: self termTable) ifTrue: [(Ets named: self termTable) delete]
 
   connect: port =>
     ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#packet, #raw}, {#active, false})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, false})
+    ) unwrap
 
   portOf: srv => (srv listenerInfo unwrap) at: 2
 
@@ -34,17 +36,15 @@ TestCase subclass: HTTP1UpgradeTest
   /// needs, and reading one would race the close.
   headOf: client =>
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
-      head := head concat: (((Erlang gen_tcp) recv: client with: 1 with: 2000) unwrap)
-    ]
+    [(head includesSubstring: "\r\n\r\n") not]
+      whileTrue: [head := head concat: (((Erlang gen_tcp) recv: client with: 1 with: 2000) unwrap)]
     head
 
   upgradeServer =>
     (Buccaneer
       start: #{#port => 0}
-      handler: [:ex |
-        ex upgradeToWebSocket: (TestSock new withTable: self termTable) options: #{}
-      ]) unwrap
+      handler: [:ex | ex upgradeToWebSocket: (TestSock new withTable: self termTable) options: #{}]
+    ) unwrap
 
   /// One invalid upgrade: 400 on the wire, the reason in the log.
   invalidUpgrade: request :: String log: expected :: String =>
@@ -98,19 +98,21 @@ TestCase subclass: HTTP1UpgradeTest
     log := LogCapture attach: #http1Upgrade
     srv := (Buccaneer
       start: #{#port => 0, #websocket => #{#enabled => false}}
-      handler: [:ex |
-        ex upgradeToWebSocket: (TestSock new withTable: self termTable) options: #{}
-      ]) unwrap
+      handler: [:ex | ex upgradeToWebSocket: (TestSock new withTable: self termTable) options: #{}]
+    ) unwrap
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp)
       send: client
       with: "GET /upgrade_websocket HTTP/1.1\r\nhost: x\r\nupgrade: websocket\r\nconnection: upgrade\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\nsec-websocket-version: 13\r\n\r\n"
     head := self headOf: client
     (Erlang gen_tcp) close: client
-    self assert: (head includesSubstring: "500") equals: true
+    self
+      assert: (head includesSubstring: "500")
+      equals: true
     self
       assert: ((LogCapture await: "upgrade to websocket not supported" in: log)
-        includesSubstring: "upgrade to websocket not supported")
+        includesSubstring: "upgrade to websocket not supported"
+      )
       equals: true
     self assert: (srv stop: 5000) isOk
 
@@ -140,7 +142,8 @@ TestCase subclass: HTTP1UpgradeTest
       handler: [:ex |
         upgraded := ex upgradeToWebSocket: (TestSock new withTable: self termTable) options: #{}
         upgraded upgradeToWebSocket: (TestSock new withTable: self termTable) options: #{}
-      ]) unwrap
+      ]
+    ) unwrap
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: self upgradeRequest
     head := self headOf: client
@@ -158,7 +161,8 @@ TestCase subclass: HTTP1UpgradeTest
       handler: [:ex |
         upgraded := ex upgradeToWebSocket: (TestSock new withTable: self termTable) options: #{}
         upgraded sendResp: 200 headers: #() body: "hi"
-      ]) unwrap
+      ]
+    ) unwrap
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: self upgradeRequest
     head := self headOf: client
@@ -173,9 +177,8 @@ TestCase subclass: HTTP1UpgradeTest
   testBadDeflateLevel500s =>
     srv := (Buccaneer
       start: #{#port => 0, #websocket => #{#compress => true, #deflateOptions => #{#level => 99}}}
-      handler: [:ex |
-        ex upgradeToWebSocket: (TestSock new withTable: self termTable) options: #{}
-      ]) unwrap
+      handler: [:ex | ex upgradeToWebSocket: (TestSock new withTable: self termTable) options: #{}]
+    ) unwrap
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp)
       send: client
@@ -196,7 +199,8 @@ TestCase subclass: HTTP1UpgradeTest
       handler: [:ex |
         upgradeOpts := (ex path =:= "/bad") ifTrue: [opts] ifFalse: [#{}]
         ex upgradeToWebSocket: (TestSock new withTable: self termTable) options: upgradeOpts
-      ]) unwrap
+      ]
+    ) unwrap
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp)
       send: client

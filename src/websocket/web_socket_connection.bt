@@ -42,10 +42,11 @@ sealed typed Value subclass: WebSocketConnection
   handleFirstFrame: frame :: Object socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     conn := self withMetrics: (self recvMetrics: frame)
     frame match: [
-      c :: ContinuationFrame -> conn
-        doError: 1002
-        reason: "Received unexpected continuation frame (RFC6455§5.4)"
-        socket: sock;
+      c :: ContinuationFrame ->
+        conn
+          doError: 1002
+          reason: "Received unexpected continuation frame (RFC6455§5.4)"
+          socket: sock;
       t :: TextFrame -> t fin
         ifTrue: [
           t compressed ifTrue: [^conn doInflate: t socket: sock]
@@ -95,25 +96,20 @@ sealed typed Value subclass: WebSocketConnection
             #continue
           }
         ];
-      t :: TextFrame -> conn
-        doError: 1002
-        reason: "Received unexpected text frame (RFC6455§5.4)"
-        socket: sock;
-      b :: BinaryFrame -> conn
-        doError: 1002
-        reason: "Received unexpected binary frame (RFC6455§5.4)"
-        socket: sock;
+      t :: TextFrame ->
+        conn doError: 1002 reason: "Received unexpected text frame (RFC6455§5.4)" socket: sock;
+      b :: BinaryFrame ->
+        conn doError: 1002 reason: "Received unexpected binary frame (RFC6455§5.4)" socket: sock;
       _ -> conn handleControlFrame: frame socket: sock
     ]
 
   /// Reassemble the final continuation into the opening frame and
   /// handle it as one message (Bandit's fin-continuation clause).
   assembleFrame: frame :: ContinuationFrame
-    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+      socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     size := self fragmentSize + frame data size
-    (self oversizeMessage: size) ifTrue: [
-      ^self doError: 1009 reason: "Received oversize fragmented message" socket: sock
-    ]
+    (self oversizeMessage: size)
+      ifTrue: [^self doError: 1009 reason: "Received oversize fragmented message" socket: sock]
     data := Binary fromIolist: ((self fragmentChunks addFirst: frame data) reversed)
     first := self fragmentFrame match: [
       t :: TextFrame -> (t withFin: true) withData: data;
@@ -124,7 +120,7 @@ sealed typed Value subclass: WebSocketConnection
 
   /// A control frame in either fragment state.
   handleControlFrame: frame :: Object
-    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+      socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     frame match: [
       c :: ConnectionCloseFrame -> self handleRemoteClose: c socket: sock;
       p :: PingFrame -> self handlePing: p data socket: sock opcode: #ping;
@@ -136,12 +132,13 @@ sealed typed Value subclass: WebSocketConnection
   /// `code > 2999` holds for `nil` (Erlang term order puts atoms
   /// above numbers), and RFC6455§7.1.5 treats it as 1005, a normal close.
   handleRemoteClose: frame :: ConnectionCloseFrame
-    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+      socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     code := frame code
     reply := code match: [
-      n :: Integer -> ((n between: 1000 and: 1003) or: [(n between: 1007 and: 1011) or: [n > 2999]])
-        ifTrue: [1000]
-        ifFalse: [1002];
+      n :: Integer ->
+        ((n between: 1000 and: 1003) or: [(n between: 1007 and: 1011) or: [n > 2999]])
+          ifTrue: [1000]
+          ifFalse: [1002];
       _ -> 1000
     ]
     {conn, _} := self doStop: reply detail: "" reason: #remote socket: sock
@@ -149,14 +146,13 @@ sealed typed Value subclass: WebSocketConnection
 
   /// Answer a ping with a pong, then the optional handleControl:.
   handlePing: data :: Binary
-    socket: sock :: Socket
-    opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
+      socket: sock :: Socket
+      opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
     conn := opcode =:= #ping
       ifTrue: [self withMetrics: (self sendMetrics: #pong data: data)]
       ifFalse: [self]
-    opcode =:= #ping ifTrue: [
-      WebSocketSocket sendFrame: sock type: #pong data: data compressed: false
-    ]
+    opcode =:= #ping
+      ifTrue: [WebSocketSocket sendFrame: sock type: #pong data: data compressed: false]
     (conn websockState respondsTo: #handleControl:) ifFalse: [^{conn, #continue}]
     conn handleContinuation: (conn websockState handleControl: {opcode, data}) socket: sock
 
@@ -199,17 +195,15 @@ sealed typed Value subclass: WebSocketConnection
   /// Fold a WebSock answer back into the connection, sending frames
   /// and stopping as directed (Bandit's handle_continuation).
   handleContinuation: result :: WebSocketResult
-    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+      socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     conn := self withWebsockState: result state
     result kind match: [
       #ok -> {conn, #continue};
       #push -> conn doDeflate: result frames socket: sock;
       #reply -> conn doDeflate: result frames socket: sock;
       #stop -> (conn doSendAll: result frames socket: sock) match: [
-        {
-          stopped,
-          #continue
-        } -> stopped doStop: result code detail: result detail reason: #normal socket: sock;
+        {stopped, #continue} ->
+          stopped doStop: result code detail: result detail reason: #normal socket: sock;
         other -> other
       ];
       _ -> (conn doSendAll: result frames socket: sock) match: [
@@ -224,8 +218,8 @@ sealed typed Value subclass: WebSocketConnection
 
   /// Send `frames` from index `i`, stopping at the first failure.
   doSend: frames :: List
-    at: i :: Integer
-    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+      at: i :: Integer
+      socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     i > frames size ifTrue: [^{self, #continue}]
     {next, outcome} := self doDeflateOne: (frames at: i) socket: sock
     outcome =:= #continue ifFalse: [^{next, outcome}]
@@ -249,14 +243,13 @@ sealed typed Value subclass: WebSocketConnection
 
   /// Send a data frame, deflated when compression is negotiated.
   sendText: bytes :: Binary
-    socket: sock :: Socket
-    opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
+      socket: sock :: Socket
+      opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
     (PermessageDeflate deflate: bytes with: self compress) match: [
       ok :: Result -> ok isError
         ifTrue: [
-          ok error =:= #no_compress ifTrue: [
-            ^self sendUncompressed: bytes socket: sock opcode: opcode
-          ]
+          ok error =:= #no_compress
+            ifTrue: [^self sendUncompressed: bytes socket: sock opcode: opcode]
           ^self doError: 1007 reason: ("Deflation error: " ++ ok error printString) socket: sock
         ]
         ifFalse: [
@@ -267,16 +260,16 @@ sealed typed Value subclass: WebSocketConnection
 
   /// Send a data frame uncompressed.
   sendUncompressed: bytes :: Binary
-    socket: sock :: Socket
-    opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
+      socket: sock :: Socket
+      opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
     WebSocketSocket sendFrame: sock type: opcode data: bytes compressed: false
     conn := self
     {conn withMetrics: (conn sendMetrics: opcode data: bytes), #continue}
 
   /// Send a control frame (never compressed).
   sendControl: bytes :: Binary
-    socket: sock :: Socket
-    opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
+      socket: sock :: Socket
+      opcode: opcode :: Symbol -> Tuple(WebSocketConnection, Object) =>
     WebSocketSocket sendFrame: sock type: opcode data: bytes compressed: false
     conn := self
     {conn withMetrics: (conn sendMetrics: opcode data: bytes), #continue}
@@ -284,19 +277,21 @@ sealed typed Value subclass: WebSocketConnection
   /// Inflate one compressed frame, then handle it uncompressed
   /// (Bandit's do_inflate).
   doInflate: frame :: TextFrame | BinaryFrame
-    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+      socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     (PermessageDeflate inflate: frame data with: self compress) match: [
       ok :: Result -> ok isError
         ifTrue: [
           ok error match: [
-            #no_compress -> self
-              doError: 1002
-              reason: "Received unexpected compressed frame (RFC6455§5.2)"
-              socket: sock;
-            #too_much_inflation -> self
-              doError: 1009
-              reason: "Received compressed frame inflating too much"
-              socket: sock;
+            #no_compress ->
+              self
+                doError: 1002
+                reason: "Received unexpected compressed frame (RFC6455§5.2)"
+                socket: sock;
+            #too_much_inflation ->
+              self
+                doError: 1009
+                reason: "Received compressed frame inflating too much"
+                socket: sock;
             _ -> self doError: 1007 reason: "Inflation error" socket: sock
           ]
         ]
@@ -314,9 +309,9 @@ sealed typed Value subclass: WebSocketConnection
   /// terminate: is logged and the teardown continues (Bandit would
   /// crash here; losing the close frame over a handler bug is worse).
   doStop: code :: Integer
-    detail: detail :: String
-    reason: treason :: Object
-    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+      detail: detail :: String
+      reason: treason :: Object
+      socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     self connState =:= #open ifFalse: [^{self, #continue}]
     (self websockState respondsTo: #terminate:) ifTrue: [
       [self websockState terminate: treason]
@@ -337,8 +332,8 @@ sealed typed Value subclass: WebSocketConnection
   /// in #open; every later teardown is a no-op. A raising terminate:
   /// is logged and the teardown continues, as in doStop:.
   doError: code :: Integer
-    reason: reason :: Object
-    socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
+      reason: reason :: Object
+      socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
     self connState =:= #open ifFalse: [^{self, {#error, reason}}]
     (self websockState respondsTo: #terminate:) ifTrue: [
       [
@@ -375,54 +370,66 @@ sealed typed Value subclass: WebSocketConnection
   /// Frame metrics, as Bandit's recv_metrics (counts and byte sizes).
   recvMetrics: frame :: Object -> Dictionary =>
     frame match: [
-      t :: TextFrame -> self
-        bump: #recv_text_frame_count
-        by: 1
-        metrics: (self bump: #recv_text_frame_bytes by: t data size metrics: self metrics);
-      b :: BinaryFrame -> self
-        bump: #recv_binary_frame_count
-        by: 1
-        metrics: (self bump: #recv_binary_frame_bytes by: b data size metrics: self metrics);
-      c :: ContinuationFrame -> self
-        bump: #recv_continuation_frame_count
-        by: 1
-        metrics: (self bump: #recv_continuation_frame_bytes by: c data size metrics: self metrics);
-      c :: ConnectionCloseFrame -> self
-        bump: #recv_connection_close_frame_count
-        by: 1
-        metrics: (self
-          bump: #recv_connection_close_frame_bytes
-          by: c reason size
-          metrics: self metrics);
-      p :: PingFrame -> self
-        bump: #recv_ping_frame_count
-        by: 1
-        metrics: (self bump: #recv_ping_frame_bytes by: p data size metrics: self metrics);
-      p :: PongFrame -> self
-        bump: #recv_pong_frame_count
-        by: 1
-        metrics: (self bump: #recv_pong_frame_bytes by: p data size metrics: self metrics)
+      t :: TextFrame ->
+        self
+          bump: #recv_text_frame_count
+          by: 1
+          metrics: (self bump: #recv_text_frame_bytes by: t data size metrics: self metrics);
+      b :: BinaryFrame ->
+        self
+          bump: #recv_binary_frame_count
+          by: 1
+          metrics: (self bump: #recv_binary_frame_bytes by: b data size metrics: self metrics);
+      c :: ContinuationFrame ->
+        self
+          bump: #recv_continuation_frame_count
+          by: 1
+          metrics: (self bump: #recv_continuation_frame_bytes by: c data size metrics: self metrics
+          );
+      c :: ConnectionCloseFrame ->
+        self
+          bump: #recv_connection_close_frame_count
+          by: 1
+          metrics: (self
+            bump: #recv_connection_close_frame_bytes
+            by: c reason size
+            metrics: self metrics
+          );
+      p :: PingFrame ->
+        self
+          bump: #recv_ping_frame_count
+          by: 1
+          metrics: (self bump: #recv_ping_frame_bytes by: p data size metrics: self metrics);
+      p :: PongFrame ->
+        self
+          bump: #recv_pong_frame_count
+          by: 1
+          metrics: (self bump: #recv_pong_frame_bytes by: p data size metrics: self metrics)
     ]
 
   /// Sent-frame metrics for one frame, as Bandit's send_metrics.
   sendMetrics: opcode :: Symbol data: bytes :: Binary -> Dictionary =>
     opcode match: [
-      #text -> self
-        bump: #send_text_frame_count
-        by: 1
-        metrics: (self bump: #send_text_frame_bytes by: bytes size metrics: self metrics);
-      #binary -> self
-        bump: #send_binary_frame_count
-        by: 1
-        metrics: (self bump: #send_binary_frame_bytes by: bytes size metrics: self metrics);
-      #ping -> self
-        bump: #send_ping_frame_count
-        by: 1
-        metrics: (self bump: #send_ping_frame_bytes by: bytes size metrics: self metrics);
-      _ -> self
-        bump: #send_pong_frame_count
-        by: 1
-        metrics: (self bump: #send_pong_frame_bytes by: bytes size metrics: self metrics)
+      #text ->
+        self
+          bump: #send_text_frame_count
+          by: 1
+          metrics: (self bump: #send_text_frame_bytes by: bytes size metrics: self metrics);
+      #binary ->
+        self
+          bump: #send_binary_frame_count
+          by: 1
+          metrics: (self bump: #send_binary_frame_bytes by: bytes size metrics: self metrics);
+      #ping ->
+        self
+          bump: #send_ping_frame_count
+          by: 1
+          metrics: (self bump: #send_ping_frame_bytes by: bytes size metrics: self metrics);
+      _ ->
+        self
+          bump: #send_pong_frame_count
+          by: 1
+          metrics: (self bump: #send_pong_frame_bytes by: bytes size metrics: self metrics)
     ]
 
   /// `metrics` with `key` incremented by `n`.

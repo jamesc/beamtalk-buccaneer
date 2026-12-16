@@ -36,8 +36,8 @@ sealed typed Object subclass: HttpNode
     [:req :: HTTPRequest |
       req path match: [
         "/echo" -> HTTPResponse new: #{#status => 200, #headers => octets, #body => req body};
-        "/echo_raw" -> HTTPResponse
-          new: #{#status => 200, #headers => octets, #body => req bodyBytes};
+        "/echo_raw" ->
+          HTTPResponse new: #{#status => 200, #headers => octets, #body => req bodyBytes};
         "/chunked" -> HTTPResponse streamWith: [:w :: HttpChunkWriter |
           w startChunked: 200 headers: octets
           16 timesRepeat: [w sendChunk: piece]
@@ -55,7 +55,8 @@ sealed typed Object subclass: HttpNode
 
   /// beamtalk-http's `HTTPServer` on Buccaneer, port 0.
   /// Answers the server actor.
-  class startHttp -> Dynamic => HTTPServer start: 0 handler: self handler options: #{}
+  class startHttp -> Dynamic =>
+    HTTPServer start: 0 handler: self handler options: #{}
 
   class httpPort: srv :: Dynamic -> Integer => srv port
 
@@ -68,7 +69,8 @@ sealed typed Object subclass: HttpNode
     h := self handler
     (Buccaneer
       start: (self tlsOptions: options)
-      handler: [:ex | HttpExchangeAdapter serve: ex handler: h]) unwrap
+      handler: [:ex | HttpExchangeAdapter serve: ex handler: h]
+    ) unwrap
 
   class tlsOptions: options :: Dictionary -> Dictionary =>
     #{
@@ -77,8 +79,7 @@ sealed typed Object subclass: HttpNode
       #certfile => "test/fixtures/cert.pem",
       #keyfile => "test/fixtures/key.pem",
       #startupLog => false
-    }
-      merge: options
+    } merge: options
 
   /// Buccaneer standalone with `options` (`Buccaneer start:` options;
   /// `#tls => true` serves https with the test certificate).
@@ -115,9 +116,9 @@ sealed typed Object subclass: HttpNode
   /// The listening port of a Buccaneer server.
   class port: srv :: ServerSupervisor -> Integer =>
     {_ip, port} := srv listenerInfo unwrap
-    (port isKindOf: Integer) ifFalse: [
-      Error signal: "port: needs an IP listener, not a Unix socket"
-    ]
+    (port isKindOf: Integer)
+      ifFalse: [Error signal: "port: needs an IP listener, not a Unix socket"]
     port
 
-  class stop: srv :: ServerSupervisor timeout: ms :: Integer -> Object => srv stop: ms
+  class stop: srv :: ServerSupervisor timeout: ms :: Integer -> Object =>
+    srv stop: ms

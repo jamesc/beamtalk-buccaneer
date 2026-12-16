@@ -14,7 +14,8 @@ sealed typed Object subclass: WebSocketClient
       ((Erlang gen_tcp)
         connect: {127, 0, 0, 1}
         with: port
-        with: #(#binary, {#packet, #raw}, {#active, false})) unwrap
+        with: #(#binary, {#packet, #raw}, {#active, false})
+      ) unwrap
     }
 
   /// A connected pair over TLS.
@@ -24,7 +25,8 @@ sealed typed Object subclass: WebSocketClient
       ((Erlang ssl)
         connect: {127, 0, 0, 1}
         with: port
-        with: #(#binary, {#packet, #raw}, {#active, false}, {#verify, #verify_none})) unwrap
+        with: #(#binary, {#packet, #raw}, {#active, false}, {#verify, #verify_none})
+      ) unwrap
     }
 
   /// Answered as a Result: a bare ok becomes ok: nil.
@@ -61,15 +63,13 @@ sealed typed Object subclass: WebSocketClient
     self handshake: client path: "/compress" extensions: #("permessage-deflate") headers: #()
 
   class handshake: client :: Tuple
-    path: path :: String
-    extensions: extensions :: List
-    headers: extra :: List -> Tuple =>
-    request := "GET "
-      ++ path
+      path: path :: String
+      extensions: extensions :: List
+      headers: extra :: List -> Tuple =>
+    request := "GET " ++ path
       ++ " HTTP/1.1\r\nhost: server.example.com\r\nupgrade: WeBsOcKeT\r\nconnection: UpGrAdE\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\nsec-websocket-version: 13\r\n"
-    extensions do: [:ext :: String |
-      request := request ++ "sec-websocket-extensions: " ++ ext ++ "\r\n"
-    ]
+    extensions
+      do: [:ext :: String | request := request ++ "sec-websocket-extensions: " ++ ext ++ "\r\n"]
     extra do: [:line :: String | request := request ++ line ++ "\r\n"]
     self send: client bytes: (request ++ "\r\n")
     status := self readLine: client
@@ -81,7 +81,8 @@ sealed typed Object subclass: WebSocketClient
     (self readHeaders: client) addFirst: line
 
   /// One CRLF-terminated line without the terminator.
-  class readLine: client :: Tuple -> String => self readLine: client bytes: (Binary fromBytes: #())
+  class readLine: client :: Tuple -> String =>
+    self readLine: client bytes: (Binary fromBytes: #())
 
   class readLine: client :: Tuple bytes: acc :: Binary -> String =>
     (self recv: client bytes: 1) match: [
@@ -122,29 +123,21 @@ sealed typed Object subclass: WebSocketClient
     ]
 
   class uint64: a :: Integer
-    b: b :: Integer
-    c: c :: Integer
-    d: d :: Integer
-    e: e :: Integer
-    f: f :: Integer
-    g: g :: Integer
-    h: h :: Integer -> Integer =>
+      b: b :: Integer
+      c: c :: Integer
+      d: d :: Integer
+      e: e :: Integer
+      f: f :: Integer
+      g: g :: Integer
+      h: h :: Integer -> Integer =>
     hi := ((a bitShift: 56) + (b bitShift: 48)) + (c bitShift: 40)
     mid := (hi + (d bitShift: 32)) + (e bitShift: 24)
     (mid + (f bitShift: 16)) + ((g bitShift: 8) + h)
 
   class uint64: bytes :: Binary -> Integer =>
     bytes match: [
-      <<
-        a:8,
-        b:8,
-        c:8,
-        d:8,
-        e:8,
-        f:8,
-        g:8,
-        h:8
-      >> -> self uint64: a b: b c: c d: d e: e f: f g: g h: h;
+      <<a:8, b:8, c:8, d:8, e:8, f:8, g:8, h:8>> ->
+        self uint64: a b: b c: c d: d e: e f: f g: g h: h;
       _ -> Error signal: "short length"
     ]
 
@@ -160,11 +153,9 @@ sealed typed Object subclass: WebSocketClient
   class recvDeflatedText: client :: Tuple -> Binary =>
     {flags, opcode, data} := self recvFrame: client
     (flags =:= 12 and: [opcode =:= 1]) ifFalse: [
-      Error
-        signal: ("expected deflated text frame, got "
-          ++ flags printString
-          ++ "/"
-          ++ opcode printString)
+      Error signal: ("expected deflated text frame, got " ++ flags printString ++ "/"
+        ++ opcode printString
+      )
     ]
     data
 
@@ -179,11 +170,9 @@ sealed typed Object subclass: WebSocketClient
   class recvDeflatedBinary: client :: Tuple -> Binary =>
     {flags, opcode, data} := self recvFrame: client
     (flags =:= 12 and: [opcode =:= 2]) ifFalse: [
-      Error
-        signal: ("expected deflated binary frame, got "
-          ++ flags printString
-          ++ "/"
-          ++ opcode printString)
+      Error signal: ("expected deflated binary frame, got " ++ flags printString ++ "/"
+        ++ opcode printString
+      )
     ]
     data
 
@@ -224,15 +213,16 @@ sealed typed Object subclass: WebSocketClient
   /// One masked client frame. Flags is the high nibble (0x8 for a
   /// final frame); data is masked with a fixed mask.
   class sendFrame: client :: Tuple
-    flags: flags :: Integer
-    opcode: opcode :: Integer
-    data: data :: Binary -> Object =>
+      flags: flags :: Integer
+      opcode: opcode :: Integer
+      data: data :: Binary -> Object =>
     mask := Binary fromBytes: #(1, 2, 3, 4)
     head := Binary fromBytes: #((flags bitShift: 4) + opcode)
     self
       send: client
       bytes: ((head concat: (self lengths: data size))
-        concat: (mask concat: (WebSocketOps mask: data with: mask)))
+        concat: (mask concat: (WebSocketOps mask: data with: mask))
+      )
 
   class lengths: n :: Integer -> Binary =>
     n <= 125 ifTrue: [^Binary fromBytes: #(128 + n)]
@@ -243,17 +233,16 @@ sealed typed Object subclass: WebSocketClient
     Binary fromBytes: #((n bitShift: -8) bitAnd: 255, n bitAnd: 255)
 
   class bytes64: n :: Integer -> Binary =>
-    Binary
-      fromBytes: #(
-        (n bitShift: -56) bitAnd: 255,
-        (n bitShift: -48) bitAnd: 255,
-        (n bitShift: -40) bitAnd: 255,
-        (n bitShift: -32) bitAnd: 255,
-        (n bitShift: -24) bitAnd: 255,
-        (n bitShift: -16) bitAnd: 255,
-        (n bitShift: -8) bitAnd: 255,
-        n bitAnd: 255
-      )
+    Binary fromBytes: #(
+      (n bitShift: -56) bitAnd: 255,
+      (n bitShift: -48) bitAnd: 255,
+      (n bitShift: -40) bitAnd: 255,
+      (n bitShift: -32) bitAnd: 255,
+      (n bitShift: -24) bitAnd: 255,
+      (n bitShift: -16) bitAnd: 255,
+      (n bitShift: -8) bitAnd: 255,
+      n bitAnd: 255
+    )
 
   class sendText: client :: Tuple data: data :: Binary -> Object =>
     self sendFrame: client flags: 8 opcode: 1 data: data
@@ -296,9 +285,7 @@ sealed typed Object subclass: WebSocketClient
     (Erlang zlib) close: stream
     size := out size
     (size >= 4 and: [(out part: size - 4 size: 4) =:= (Binary fromBytes: #(0, 0, 255, 255))])
-      ifTrue: [
-        ^out part: 0 size: size - 4
-      ]
+      ifTrue: [^out part: 0 size: size - 4]
     out
 
   /// One-shot raw inflate, appending the RFC7692 trailer first.

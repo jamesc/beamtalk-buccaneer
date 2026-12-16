@@ -13,25 +13,19 @@ TestCase subclass: ClockTest
   // (a fresh valid date) rather than the warning itself.
   tearDown =>
     #(
-      #ClockTestMiss,
-      #ClockTestHit,
-      #ClockTestUpdater,
-      #ClockTestStore,
-      #ClockTestOnce,
+      #ClockTestMiss, #ClockTestHit, #ClockTestUpdater, #ClockTestStore, #ClockTestOnce,
       #ClockTestRace
     )
-      do: [:t |
-        (Ets exists: t) ifTrue: [[(Ets named: t) delete] on: Error do: [:e | nil]]
-      ]
+      do: [:t | (Ets exists: t) ifTrue: [[(Ets named: t) delete] on: Error do: [:e | nil]]]
     self
 
   testComputeDateHeaderFormat =>
     date := Clock computeDateHeader
     // No {n} quantifiers: braces interpolate in string literals.
-    self
-      assert: (date
-        matchesRegex: "^[A-Z][a-z][a-z], [0-9][0-9] [A-Z][a-z][a-z] [0-9][0-9][0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] GMT$"
-        options: #())
+    self assert: (date
+      matchesRegex: "^[A-Z][a-z][a-z], [0-9][0-9] [A-Z][a-z][a-z] [0-9][0-9][0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] GMT$"
+      options: #()
+    )
 
   testDayNamesMatchWeekday =>
     // 2026-10-25 is a Sunday.
@@ -94,9 +88,8 @@ TestCase subclass: ClockTest
   /// One round: workers processes race updateCacheIn: on a cold table.
   /// Answers how many of them raised.
   raceRoundWith: workers :: Integer -> Integer =>
-    (Ets exists: #ClockTestRace) ifTrue: [
-      [(Ets named: #ClockTestRace) delete] on: Error do: [:e | nil]
-    ]
+    (Ets exists: #ClockTestRace)
+      ifTrue: [[(Ets named: #ClockTestRace) delete] on: Error do: [:e | nil]]
     [(Ets exists: #ClockRaceCtl) ifTrue: [(Ets named: #ClockRaceCtl) delete]]
       on: Error
       do: [:e | nil]

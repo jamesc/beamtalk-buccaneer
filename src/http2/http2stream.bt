@@ -34,15 +34,16 @@ sealed typed Value subclass: HTTP2Stream
 
   /// A stream for the connection process with the negotiated windows.
   class init: conn :: ConnectionHandler | Nil
-    sid: sid :: Integer
-    sendWindow: sw :: Integer
-    recvWindow: rw :: Integer
-    sendfileChunk: chunk :: Integer
-    contentLength: cl :: Integer | Nil -> HTTP2Stream =>
+      sid: sid :: Integer
+      sendWindow: sw :: Integer
+      recvWindow: rw :: Integer
+      sendfileChunk: chunk :: Integer
+      contentLength: cl :: Integer | Nil -> HTTP2Stream =>
     ((((((HTTP2Stream new withConnection: conn) withStreamId: sid) withSendWindowSize: sw)
-      withRecvWindowSize: rw)
-      withSendfileChunkSize: chunk)
-      withBytesRemaining: cl)
+      withRecvWindowSize: rw
+    ) withSendfileChunkSize: chunk
+    ) withBytesRemaining: cl
+    )
 
   /// A response header block that needs no HPACK dynamic table, so the
   /// stream process can encode it in any order with other streams' (the
@@ -147,9 +148,9 @@ sealed typed Value subclass: HTTP2Stream
   checkPseudo: pseudo :: List(Tuple) -> HTTP2Stream =>
     pseudo do: [:h :: Tuple |
       name := h at: 1
-      ((name =:= ":method" or: [name =:= ":scheme"]) or: [
-        name =:= ":authority" or: [name =:= ":path"]
-      ])
+      ((name =:= ":method" or: [name =:= ":scheme"])
+        or: [name =:= ":authority" or: [name =:= ":path"]]
+      )
         ifFalse: [
           H2StreamError
             signal: "Received invalid pseudo header"
@@ -171,10 +172,11 @@ sealed typed Value subclass: HTTP2Stream
     value := found first at: 2
     value match: [
       s :: String -> s;
-      _ -> H2StreamError
-        signal: ("Expected 1 " ++ want ++ " headers")
-        code: HTTP2Errors protocolError
-        streamId: self streamId
+      _ ->
+        H2StreamError
+          signal: ("Expected 1 " ++ want ++ " headers")
+          code: HTTP2Errors protocolError
+          streamId: self streamId
     ]
 
   /// The :path value: "*" or an absolute path, per RFC 9113 §8.3.1.
@@ -220,16 +222,10 @@ sealed typed Value subclass: HTTP2Stream
 
   connectionHeader: name :: String -> Boolean =>
     (#(
-      "connection",
-      "keep-alive",
-      "proxy-authenticate",
-      "proxy-authorization",
-      "proxy-connection",
-      "trailers",
-      "transfer-encoding",
-      "upgrade"
+      "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection",
+      "trailers", "transfer-encoding", "upgrade"
+    ) includes: name
     )
-      includes: name)
 
   /// TE may be absent or exactly "trailers".
   checkTe: headers :: List(Tuple) -> HTTP2Stream =>
@@ -326,10 +322,9 @@ sealed typed Value subclass: HTTP2Stream
   /// The negotiated version (Bandit's version/1).
   readHeaders -> Tuple(String, Tuple, HttpHeaders, HTTP2Stream) =>
     head := self requestHead
-    {
-      headers,
-      endStream
-    } := head isNil ifTrue: [self conn h2ReadHeaders: self streamId] ifFalse: [head]
+    {headers, endStream} := head isNil
+      ifTrue: [self conn h2ReadHeaders: self streamId]
+      ifFalse: [head]
     // The connection no longer validates the head (BT-4476): an invalid
     // one resets the stream from here, as a broken body does in readData:.
     checked := [self checkHead: headers endStream: endStream]
@@ -360,17 +355,18 @@ sealed typed Value subclass: HTTP2Stream
   /// The full request-head validation: answers {method, target, headers,
   /// contentLength}. Raises H2StreamError.
   checkHead: headers :: List(Tuple)
-    endStream: endStream :: Boolean -> Tuple(String, Tuple, List(Tuple), Integer | Nil) =>
+      endStream: endStream :: Boolean -> Tuple(String, Tuple, List(Tuple), Integer | Nil) =>
     checked := self checkRequestHeaders: headers
     contentLength := checked at: 4
     endStream ifTrue: [
       contentLength match: [
-        n :: Integer -> n =:= 0 ifFalse: [
-          H2StreamError
-            signal: "Received END_STREAM with bytes remaining"
-            code: HTTP2Errors protocolError
-            streamId: self streamId
-        ];
+        n :: Integer ->
+          n =:= 0 ifFalse: [
+            H2StreamError
+              signal: "Received END_STREAM with bytes remaining"
+              code: HTTP2Errors protocolError
+              streamId: self streamId
+          ];
         _ -> nil
       ]
     ]
@@ -421,8 +417,8 @@ sealed typed Value subclass: HTTP2Stream
   /// The head is HPACK-encoded here, in the stream process, so the
   /// connection only frames it.
   sendHeaders: status :: Integer
-    headers: headers :: HttpHeaders
-    disposition: disposition :: BodyDisposition -> HTTP2Stream =>
+      headers: headers :: HttpHeaders
+      disposition: disposition :: BodyDisposition -> HTTP2Stream =>
     block := HTTP2Stream encodeHead: status headers: headers
     disposition =:= #raw ifTrue: [^(self withHeldHead: block) withState: #open]
     // A head that ends both sides needs no answer (see sendData:).
@@ -489,25 +485,22 @@ sealed typed Value subclass: HTTP2Stream
       _ -> Error signal: "sendfile: length must be an Integer byte count"
     ]
     opened := (Erlang file) open: path with: #(#raw, #binary)
-    opened isError ifTrue: [
-      Error signal: ("Error opening file for sendfile: " ++ opened error printString)
-    ]
+    opened isError
+      ifTrue: [Error signal: ("Error opening file for sendfile: " ++ opened error printString)]
     fd := opened value
     [
       total =:= 0
         ifTrue: [self sendData: (Binary fromBytes: #()) end: true]
         ifFalse: [self sendfileLoop: fd offset: offset length: total sent: 0]
     ]
-      ensure: [
-        (Erlang file) close: fd
-      ]
+      ensure: [(Erlang file) close: fd]
     self withState: #localClosed
 
   /// Read and send the next piece; the last one carries END_STREAM.
   sendfileLoop: fd :: Object
-    offset: offset :: Integer
-    length: total :: Integer
-    sent: sent :: Integer -> HTTP2Stream =>
+      offset: offset :: Integer
+      length: total :: Integer
+      sent: sent :: Integer -> HTTP2Stream =>
     sent >= total ifTrue: [^self]
     chunk := self sendfileChunkSize
     cap := chunk < 1 ifTrue: [1] ifFalse: [chunk]

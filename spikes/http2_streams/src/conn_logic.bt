@@ -31,10 +31,8 @@ sealed typed Value subclass: ConnLogic
     r := SpikeReplyTo from: from
     selector match: [
       #readData: -> self read: (self int: (args at: 1)) replyTo: r;
-      #sendData:data: -> self
-        send: (self int: (args at: 1))
-        data: (self bin: (args at: 2))
-        replyTo: r;
+      #sendData:data: ->
+        self send: (self int: (args at: 1)) data: (self bin: (args at: 2)) replyTo: r;
       #ping -> self answer: r with: #pong;
       #parked -> self answer: r with: self.readers size + self.sends size;
       _ -> self answer: r with: nil

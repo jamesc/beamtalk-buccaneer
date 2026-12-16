@@ -18,11 +18,16 @@ typed TestCase subclass: DeferredReplySpikeTest
     StreamWorker spawnWith: #{#conn => c, #recorder => r, #sid => sid, #mode => #read}
 
   sender: sid :: Integer
-    data: bytes :: Binary
-    on: c :: DeferredConn
-    to: r :: Recorder -> StreamWorker =>
-    StreamWorker
-      spawnWith: #{#conn => c, #recorder => r, #sid => sid, #mode => #send, #data => bytes}
+      data: bytes :: Binary
+      on: c :: DeferredConn
+      to: r :: Recorder -> StreamWorker =>
+    StreamWorker spawnWith: #{
+      #conn => c,
+      #recorder => r,
+      #sid => sid,
+      #mode => #send,
+      #data => bytes
+    }
 
   frame: msg :: Tuple to: c :: DeferredConn -> Nil =>
     Erlang erlang send: c pid msg: msg
@@ -96,7 +101,8 @@ typed TestCase subclass: DeferredReplySpikeTest
       assert: (answer match: [
         {#error, _k, message} -> message startsWith: "send_timeout";
         _ -> false
-      ])
+      ]
+      )
     self assert: c parked equals: 0
     c stop
     nil
@@ -148,7 +154,8 @@ typed TestCase subclass: DeferredReplySpikeTest
         {#error, kind, _m} -> kind;
         _ -> #none
       ]
-    ]) asSet
+    ]
+    ) asSet
     File mkdirAll: "_build/spikes"
     File
       writeAll: "_build/spikes/deferred_reply_stop.txt"

@@ -7,7 +7,8 @@ TestCase subclass: BuccaneerTest
     ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#packet, #raw}, {#active, false})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, false})
+    ) unwrap
 
   connectResult: port =>
     (Erlang gen_tcp)
@@ -16,8 +17,11 @@ TestCase subclass: BuccaneerTest
       with: #(#binary, {#packet, #raw}, {#active, false})
 
   testStartStop =>
-    srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]}) unwrap
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]
+    }
+    ) unwrap
     ((srv listenerInfo unwrap) at: 2) match: [
       n :: Integer -> self assert: (n > 0);
       _ -> self assert: false
@@ -25,9 +29,8 @@ TestCase subclass: BuccaneerTest
     self assert: (srv stop: 5000) isOk
 
   testStartTwoArg =>
-    srv := (Buccaneer
-      start: #{#port => 0}
-      handler: [:ex | ex sendResp: 200 headers: #() body: "hi"]) unwrap
+    srv := (Buccaneer start: #{#port => 0} handler: [:ex | ex sendResp: 200 headers: #() body: "hi"]
+    ) unwrap
     ((srv listenerInfo unwrap) at: 2) match: [
       n :: Integer -> self assert: (n > 0);
       _ -> self assert: false
@@ -35,8 +38,11 @@ TestCase subclass: BuccaneerTest
     self assert: (srv stop: 5000) isOk
 
   testStartServesRequests =>
-    srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex | ex sendResp: 200 headers: #() body: ex path]}) unwrap
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex | ex sendResp: 200 headers: #() body: ex path]
+    }
+    ) unwrap
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp) send: client with: "GET /hello HTTP/1.1\r\nhost: x\r\n\r\n"
@@ -55,8 +61,11 @@ TestCase subclass: BuccaneerTest
       equals: "127.0.0.1:4000 (http)"
 
   testStopClosesListener =>
-    srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]}) unwrap
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]
+    }
+    ) unwrap
     port := (srv listenerInfo unwrap) at: 2
     self assert: (srv stop: 5000) isOk
     refused := self connectResult: port
@@ -76,8 +85,11 @@ TestCase subclass: BuccaneerTest
   testMistypedWebSocketValueRaises =>
     caught := false
     [
-      Buccaneer
-        start: #{#port => 0, #handler => [:ex | ex], #websocket => #{#maxFrameSize => "8000000"}}
+      Buccaneer start: #{
+        #port => 0,
+        #handler => [:ex | ex],
+        #websocket => #{#maxFrameSize => "8000000"}
+      }
     ]
       on: Error
       do: [:e |

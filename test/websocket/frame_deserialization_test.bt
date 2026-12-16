@@ -10,13 +10,12 @@ TestCase subclass: FrameDeserializationTest
   maskInt -> Integer => 16909060
 
   maskBytes: n :: Integer -> Binary =>
-    Binary
-      fromBytes: #(
-        (n bitShift: -24) bitAnd: 255,
-        (n bitShift: -16) bitAnd: 255,
-        (n bitShift: -8) bitAnd: 255,
-        n bitAnd: 255
-      )
+    Binary fromBytes: #(
+      (n bitShift: -24) bitAnd: 255,
+      (n bitShift: -16) bitAnd: 255,
+      (n bitShift: -8) bitAnd: 255,
+      n bitAnd: 255
+    )
 
   /// A masked client frame: first byte, length bytes, mask, masked data.
   masked: payload :: Binary first: first :: Integer lengths: lengths :: Binary -> Binary =>
@@ -37,17 +36,16 @@ TestCase subclass: FrameDeserializationTest
     Binary fromBytes: #((n bitShift: -8) bitAnd: 255, n bitAnd: 255)
 
   bytes64: n :: Integer -> Binary =>
-    Binary
-      fromBytes: #(
-        (n bitShift: -56) bitAnd: 255,
-        (n bitShift: -48) bitAnd: 255,
-        (n bitShift: -40) bitAnd: 255,
-        (n bitShift: -32) bitAnd: 255,
-        (n bitShift: -24) bitAnd: 255,
-        (n bitShift: -16) bitAnd: 255,
-        (n bitShift: -8) bitAnd: 255,
-        n bitAnd: 255
-      )
+    Binary fromBytes: #(
+      (n bitShift: -56) bitAnd: 255,
+      (n bitShift: -48) bitAnd: 255,
+      (n bitShift: -40) bitAnd: 255,
+      (n bitShift: -32) bitAnd: 255,
+      (n bitShift: -24) bitAnd: 255,
+      (n bitShift: -16) bitAnd: 255,
+      (n bitShift: -8) bitAnd: 255,
+      n bitAnd: 255
+    )
 
   payload: n :: Integer -> Binary => Binary fromBytes: (("a" repeat: n) toBytes)
 
@@ -186,8 +184,8 @@ TestCase subclass: FrameDeserializationTest
     self assert: result isOk
     self
       assert: result value
-      equals: ((ContinuationFrame new withFin: false)
-        withData: (Binary fromBytes: #(1, 2, 3, 4, 5)))
+      equals: ((ContinuationFrame new withFin: false) withData: (Binary fromBytes: #(1, 2, 3, 4, 5))
+      )
 
   testContinuationCompressed =>
     frame := self short: 64 length: 5 payload: (Binary fromBytes: #(1, 2, 3, 4, 5))
@@ -203,7 +201,8 @@ TestCase subclass: FrameDeserializationTest
     self
       assert: result value
       equals: (((TextFrame new withFin: false) withCompressed: false)
-        withData: (Binary fromBytes: #(1, 2, 3, 4, 5)))
+        withData: (Binary fromBytes: #(1, 2, 3, 4, 5))
+      )
 
   testTextFin =>
     frame := self short: 129 length: 5 payload: (Binary fromBytes: #(1, 2, 3, 4, 5))
@@ -212,7 +211,8 @@ TestCase subclass: FrameDeserializationTest
     self
       assert: result value
       equals: (((TextFrame new withFin: true) withCompressed: false)
-        withData: (Binary fromBytes: #(1, 2, 3, 4, 5)))
+        withData: (Binary fromBytes: #(1, 2, 3, 4, 5))
+      )
 
   testTextCompressed =>
     frame := self short: 65 length: 5 payload: (Binary fromBytes: #(1, 2, 3, 4, 5))
@@ -221,7 +221,8 @@ TestCase subclass: FrameDeserializationTest
     self
       assert: result value
       equals: (((TextFrame new withFin: false) withCompressed: true)
-        withData: (Binary fromBytes: #(1, 2, 3, 4, 5)))
+        withData: (Binary fromBytes: #(1, 2, 3, 4, 5))
+      )
 
   testBinaryNoFinNoCompress =>
     frame := self short: 2 length: 5 payload: (Binary fromBytes: #(1, 2, 3, 4, 5))
@@ -230,7 +231,8 @@ TestCase subclass: FrameDeserializationTest
     self
       assert: result value
       equals: (((BinaryFrame new withFin: false) withCompressed: false)
-        withData: (Binary fromBytes: #(1, 2, 3, 4, 5)))
+        withData: (Binary fromBytes: #(1, 2, 3, 4, 5))
+      )
 
   testBinaryFin =>
     frame := self short: 130 length: 5 payload: (Binary fromBytes: #(1, 2, 3, 4, 5))
@@ -239,7 +241,8 @@ TestCase subclass: FrameDeserializationTest
     self
       assert: result value
       equals: (((BinaryFrame new withFin: true) withCompressed: false)
-        withData: (Binary fromBytes: #(1, 2, 3, 4, 5)))
+        withData: (Binary fromBytes: #(1, 2, 3, 4, 5))
+      )
 
   testBinaryCompressed =>
     frame := self short: 66 length: 5 payload: (Binary fromBytes: #(1, 2, 3, 4, 5))
@@ -248,7 +251,8 @@ TestCase subclass: FrameDeserializationTest
     self
       assert: result value
       equals: (((BinaryFrame new withFin: false) withCompressed: true)
-        withData: (Binary fromBytes: #(1, 2, 3, 4, 5)))
+        withData: (Binary fromBytes: #(1, 2, 3, 4, 5))
+      )
 
   closeCode: code :: Integer -> Binary =>
     Binary fromBytes: #((code bitShift: -8) bitAnd: 255, code bitAnd: 255)

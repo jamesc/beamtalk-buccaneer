@@ -25,8 +25,8 @@ sealed typed Value subclass: HTTP2Protocol
   /// actor socket-sends initialSettingsBytes, then feeds wire bytes
   /// to serve:.
   class begin: config :: BuccaneerConfig
-    handler: handler :: ExchangeHandlerLike
-    connData: connData :: Tuple(Boolean, Tuple | Symbol) -> HTTP2Protocol =>
+      handler: handler :: ExchangeHandlerLike
+      connData: connData :: Tuple(Boolean, Tuple | Symbol) -> HTTP2Protocol =>
     conn := HTTP2Connection default
     conn := conn withMaxRequests: (config http2Integer: #maxRequests default: 0)
     conn := conn withMaxHeaderBlockSize: (config http2Integer: #maxHeaderBlockSize default: 50000)
@@ -52,17 +52,15 @@ sealed typed Value subclass: HTTP2Protocol
   /// as the frame layer's serialization skips them).
   class wireSettings: local :: HTTP2Settings -> Dictionary(Symbol, Object) =>
     out := #{}
-    local headerTableSize =:= 4096 ifFalse: [
-      out := out at: #header_table_size put: local headerTableSize
-    ]
+    local headerTableSize =:= 4096
+      ifFalse: [out := out at: #header_table_size put: local headerTableSize]
     local maxConcurrentStreams match: [
       #infinity -> nil;
       n :: Integer -> out := out at: #max_concurrent_streams put: n;
       _ -> nil
     ]
-    local initialWindowSize =:= 65535 ifFalse: [
-      out := out at: #initial_window_size put: local initialWindowSize
-    ]
+    local initialWindowSize =:= 65535
+      ifFalse: [out := out at: #initial_window_size put: local initialWindowSize]
     local maxFrameSize =:= 16384 ifFalse: [out := out at: #max_frame_size put: local maxFrameSize]
     local maxHeaderListSize match: [
       #infinity -> nil;
@@ -81,24 +79,24 @@ sealed typed Value subclass: HTTP2Protocol
     ]
 
   class mergeLocal: base :: HTTP2Settings
-    params: params :: Dictionary(Symbol, Object) -> HTTP2Settings =>
+      params: params :: Dictionary(Symbol, Object) -> HTTP2Settings =>
     hts := self settingInt: params key: #headerTableSize fallback: base headerTableSize
     mcs := self settingNum: params key: #maxConcurrentStreams fallback: base maxConcurrentStreams
     iws := self settingInt: params key: #initialWindowSize fallback: base initialWindowSize
     mfs := self settingInt: params key: #maxFrameSize fallback: base maxFrameSize
     mhls := self settingNum: params key: #maxHeaderListSize fallback: base maxHeaderListSize
     iws > 2147483647 ifTrue: [Error signal: "Invalid #initialWindowSize (RFC9113§6.5)"]
-    (mfs < 16384 or: [mfs > 16777215]) ifTrue: [
-      Error signal: "Invalid #maxFrameSize (RFC9113§6.5)"
-    ]
+    (mfs < 16384 or: [mfs > 16777215])
+      ifTrue: [Error signal: "Invalid #maxFrameSize (RFC9113§6.5)"]
     (((((HTTP2Settings new withHeaderTableSize: hts) withMaxConcurrentStreams: mcs)
-      withInitialWindowSize: iws)
-      withMaxFrameSize: mfs)
-      withMaxHeaderListSize: mhls)
+      withInitialWindowSize: iws
+    ) withMaxFrameSize: mfs
+    ) withMaxHeaderListSize: mhls
+    )
 
   class settingInt: params :: Dictionary(Symbol, Object)
-    key: key :: Symbol
-    fallback: fallback :: Integer -> Integer =>
+      key: key :: Symbol
+      fallback: fallback :: Integer -> Integer =>
     (params includesKey: key) ifFalse: [^fallback]
     (params at: key) match: [
       n :: Integer -> n;
@@ -106,8 +104,8 @@ sealed typed Value subclass: HTTP2Protocol
     ]
 
   class settingNum: params :: Dictionary(Symbol, Object)
-    key: key :: Symbol
-    fallback: fallback :: Integer | Symbol -> Integer | Symbol =>
+      key: key :: Symbol
+      fallback: fallback :: Integer | Symbol -> Integer | Symbol =>
     (params includesKey: key) ifFalse: [^fallback]
     (params at: key) match: [
       n :: Integer -> n;
@@ -126,7 +124,8 @@ sealed typed Value subclass: HTTP2Protocol
   initialSettingsBytes -> Binary =>
     H2Frame
       serialize: ((H2Settings new withAck: false)
-        withSettings: (HTTP2Protocol wireSettings: self connection localSettings))
+        withSettings: (HTTP2Protocol wireSettings: self connection localSettings)
+      )
       maxFrameSize: 16384
 
   // === Frame serving ===
@@ -143,9 +142,9 @@ sealed typed Value subclass: HTTP2Protocol
       closing: false
 
   serveFrames: buffer :: Binary
-    bytes: out :: Binary
-    spawns: spawns :: List(Integer)
-    closing: closing :: Boolean -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+      bytes: out :: Binary
+      spawns: spawns :: List(Integer)
+      closing: closing :: Boolean -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     closing ifTrue: [^{out, spawns, true, (self withBuffer: buffer)}]
     deser := H2Frame deserialize: buffer maxFrameSize: self maxFrameSize
     deser isNil ifTrue: [^{out, spawns, false, (self withBuffer: buffer)}]
@@ -155,9 +154,9 @@ sealed typed Value subclass: HTTP2Protocol
     ]
 
   serveInner: inner :: Object
-    rest: rest :: Binary
-    bytes: out :: Binary
-    spawns: spawns :: List(Integer) -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+      rest: rest :: Binary
+      bytes: out :: Binary
+      spawns: spawns :: List(Integer) -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     inner match: [
       {#more, buf} -> {out, spawns, false, (self withBuffer: buf)};
       {#ok, frame} -> self serveFrame: frame rest: rest bytes: out spawns: spawns;
@@ -169,15 +168,10 @@ sealed typed Value subclass: HTTP2Protocol
   /// this frame's bytes and spawns, stop on close, RST-and-continue on
   /// stream errors.
   serveFrame: frame :: Object
-    rest: rest :: Binary
-    bytes: out :: Binary
-    spawns: spawns :: List(Integer) -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
-    {
-      bytes,
-      fresh,
-      close,
-      proto
-    } := [self handleFrame: frame]
+      rest: rest :: Binary
+      bytes: out :: Binary
+      spawns: spawns :: List(Integer) -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+    {bytes, fresh, close, proto} := [self handleFrame: frame]
       on: H2StreamError
       do: [:e :: H2StreamError | self streamFailed: e]
     merged := out concat: bytes
@@ -233,7 +227,8 @@ sealed typed Value subclass: HTTP2Protocol
     self withOutbox: (self outbox add: {tag, tok, v})
 
   /// Take every queued reply, oldest first.
-  takeOutbox -> Tuple(List(Tuple), HTTP2Protocol) => {self outbox, (self withOutbox: #())}
+  takeOutbox -> Tuple(List(Tuple), HTTP2Protocol) =>
+    {self outbox, (self withOutbox: #())}
 
   /// Queue TransportError failures for parked tokens.
   failAll: tokens :: List(ReplyTo | Nil) -> HTTP2Protocol =>
@@ -270,14 +265,16 @@ sealed typed Value subclass: HTTP2Protocol
         code: HTTP2Errors protocolError
     ]
     (self streamState: sid) match: [
-      #new -> (self connection headersBuffer includesKey: sid)
-        ifTrue: [self dataForOpen: frame]
-        ifFalse: [
-          H2ConnectionError signal: "Received DATA in idle state" code: HTTP2Errors protocolError
-        ];
-      #invalid -> H2ConnectionError
-        signal: "Received invalid stream identifier"
-        code: HTTP2Errors protocolError;
+      #new ->
+        (self connection headersBuffer includesKey: sid)
+          ifTrue: [self dataForOpen: frame]
+          ifFalse: [
+            H2ConnectionError signal: "Received DATA in idle state" code: HTTP2Errors protocolError
+          ];
+      #invalid ->
+        H2ConnectionError
+          signal: "Received invalid stream identifier"
+          code: HTTP2Errors protocolError;
       #closed -> self dataOnClosed: frame;
       _ -> self dataForOpen: frame
     ]
@@ -300,7 +297,8 @@ sealed typed Value subclass: HTTP2Protocol
       code: HTTP2Errors protocolError
 
   /// The stream collection's verdict for a frame's stream id.
-  streamState: sid :: Integer -> Symbol | Pid => self connection streams getPid: sid
+  streamState: sid :: Integer -> Symbol | Pid =>
+    self connection streams getPid: sid
 
   /// Charge a rejected DATA frame to the connection receive window:
   /// answers {WINDOW_UPDATE bytes (possibly empty), the updated protocol}.
@@ -332,19 +330,12 @@ sealed typed Value subclass: HTTP2Protocol
   dataOnHalfClosed: frame :: H2Data -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     sid := frame streamId
     {credit, charged} := self chargeConnection: frame
-    {
-      rst,
-      spawns,
-      close,
-      proto
-    } := [
+    {rst, spawns, close, proto} := [
       H2StreamError
         signal: "Received DATA on a half-closed (remote) stream (RFC9113§5.1)"
         code: HTTP2Errors streamClosed
         streamId: sid
-    ]
-      on: H2StreamError
-      do: [:e :: H2StreamError | charged streamFailed: e]
+    ] on: H2StreamError do: [:e :: H2StreamError | charged streamFailed: e]
     {credit concat: rst, spawns, close, proto}
 
   dataForOpen: frame :: H2Data -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
@@ -367,12 +358,13 @@ sealed typed Value subclass: HTTP2Protocol
     ]
     content := conn contentLengthFor: sid
     content match: [
-      n :: Integer -> (data size > n) ifTrue: [
-        H2StreamError
-          signal: "Received more data than content-length"
-          code: HTTP2Errors protocolError
-          streamId: sid
-      ];
+      n :: Integer ->
+        (data size > n) ifTrue: [
+          H2StreamError
+            signal: "Received more data than content-length"
+            code: HTTP2Errors protocolError
+            streamId: sid
+        ];
       _ -> nil
     ]
     {conn2, connIncrement} := conn withConnDataReceived: data size
@@ -386,18 +378,18 @@ sealed typed Value subclass: HTTP2Protocol
     out := Binary fromBytes: #()
     out := connIncrement > 0
       ifTrue: [
-        out
-          concat: (H2Frame
-            serialize: ((H2WindowUpdate new withStreamId: 0) withSizeIncrement: connIncrement)
-            maxFrameSize: self maxSendFrameSize)
+        out concat: (H2Frame
+          serialize: ((H2WindowUpdate new withStreamId: 0) withSizeIncrement: connIncrement)
+          maxFrameSize: self maxSendFrameSize
+        )
       ]
       ifFalse: [out]
     out := streamIncrement > 0
       ifTrue: [
-        out
-          concat: (H2Frame
-            serialize: ((H2WindowUpdate new withStreamId: sid) withSizeIncrement: streamIncrement)
-            maxFrameSize: self maxSendFrameSize)
+        out concat: (H2Frame
+          serialize: ((H2WindowUpdate new withStreamId: sid) withSizeIncrement: streamIncrement)
+          maxFrameSize: self maxSendFrameSize
+        )
       ]
       ifFalse: [out]
     proto := (self withConnection: conn6) wakeDataReader: sid
@@ -415,7 +407,8 @@ sealed typed Value subclass: HTTP2Protocol
       maxBytes: (max match: [
         n :: Integer -> n;
         _ -> 8000000
-      ])
+      ]
+      )
     {data, drained, ended} := taken
     more := (drained and: [ended]) not
     (self withConnection: conn2) withReply: #ok token: tok value: {data, more, ended}
@@ -451,7 +444,7 @@ sealed typed Value subclass: HTTP2Protocol
   /// Send RST_STREAM for a stream and forget it; answers {bytes,
   /// parked tokens to fail, protocol}.
   resetStream: sid :: Integer
-    code: code :: Integer -> Tuple(Binary, List(ReplyTo), HTTP2Protocol) =>
+      code: code :: Integer -> Tuple(Binary, List(ReplyTo), HTTP2Protocol) =>
     {proto, failed} := self takeParked: sid
     bytes := H2Frame
       serialize: ((H2RstStream new withStreamId: sid) withErrorCode: code)
@@ -537,12 +530,14 @@ sealed typed Value subclass: HTTP2Protocol
   rstReceivedFor: frame :: H2RstStream -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     sid := frame streamId
     (self streamState: sid) match: [
-      #new -> H2ConnectionError
-        signal: "Received RST_STREAM in idle state"
-        code: HTTP2Errors protocolError;
-      #invalid -> H2ConnectionError
-        signal: "Received invalid stream identifier"
-        code: HTTP2Errors protocolError;
+      #new ->
+        H2ConnectionError
+          signal: "Received RST_STREAM in idle state"
+          code: HTTP2Errors protocolError;
+      #invalid ->
+        H2ConnectionError
+          signal: "Received invalid stream identifier"
+          code: HTTP2Errors protocolError;
       #closed -> {Binary fromBytes: #(), #(), false, self};
       _ -> self peerResetStream: sid
     ]
@@ -568,10 +563,8 @@ sealed typed Value subclass: HTTP2Protocol
     ack := H2Frame
       serialize: ((H2Settings new withAck: true) withSettings: #{})
       maxFrameSize: self maxSendFrameSize
-    {
-      released,
-      proto
-    } := (self withConnection: (conn withAllStreamWindowsOpened: delta)) releaseFlowControl
+    {released, proto} := (self withConnection: (conn withAllStreamWindowsOpened: delta)
+    ) releaseFlowControl
     {(ack concat: released), #(), false, proto}
 
   /// Re-issue every queued send against the grown windows: frame what
@@ -583,10 +576,11 @@ sealed typed Value subclass: HTTP2Protocol
     out := Binary fromBytes: #()
     sends do: [:item :: Tuple |
       {queuedSid, queuedRest, queuedEnd, queuedTok, _expiresAt} := item
-      {
-        bytes,
-        next
-      } := proto sendQueued: queuedSid rest: queuedRest endStream: queuedEnd token: queuedTok
+      {bytes, next} := proto
+        sendQueued: queuedSid
+        rest: queuedRest
+        endStream: queuedEnd
+        token: queuedTok
       out := out concat: bytes
       proto := next
     ]
@@ -596,27 +590,24 @@ sealed typed Value subclass: HTTP2Protocol
   /// the same token, fail it if the stream went away. Answers {bytes,
   /// protocol}; a finished send replies #sent to wake the stream.
   sendQueued: sid :: Integer
-    rest: rest :: Binary
-    endStream: end :: Boolean
-    token: tok :: ReplyTo | Nil -> Tuple(Binary, HTTP2Protocol) =>
+      rest: rest :: Binary
+      endStream: end :: Boolean
+      token: tok :: ReplyTo | Nil -> Tuple(Binary, HTTP2Protocol) =>
     (self sendDataFor: sid data: rest endStream: end) match: [
       {#sent, bytes, proto} -> {bytes, (proto withReply: #ok token: tok value: #sent)};
       {#park, payload, proto} -> proto parkQueued: sid payload: payload token: tok;
-      {
-        #error,
-        _reason,
-        proto
-      } -> {
-        (Binary fromBytes: #()),
-        (proto withReply: #error token: tok value: (self transportError: "stream reset"))
-      }
+      {#error, _reason, proto} ->
+        {
+          (Binary fromBytes: #()),
+          (proto withReply: #error token: tok value: (self transportError: "stream reset"))
+        }
     ]
 
   /// Socket-send the fitted head now, re-queue the remainder under the
   /// same token with a fresh 15 s expiry. Answers {bytes, protocol}.
   parkQueued: sid :: Integer
-    payload: payload :: Tuple
-    token: tok :: ReplyTo | Nil -> Tuple(Binary, HTTP2Protocol) =>
+      payload: payload :: Tuple
+      token: tok :: ReplyTo | Nil -> Tuple(Binary, HTTP2Protocol) =>
     {head, rest, endStream} := payload
     conn := self connection
       queueSend: sid
@@ -657,26 +648,27 @@ sealed typed Value subclass: HTTP2Protocol
     {released, #(), false, proto}
 
   streamWindowOpened: sid :: Integer
-    increment: inc :: Integer -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+      increment: inc :: Integer -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     (self streamState: sid) match: [
-      #new -> H2ConnectionError
-        signal: "Received WINDOW_UPDATE in idle state (RFC9113§5.1)"
-        code: HTTP2Errors protocolError;
-      #invalid -> H2ConnectionError
-        signal: "Received invalid stream identifier"
-        code: HTTP2Errors protocolError;
+      #new ->
+        H2ConnectionError
+          signal: "Received WINDOW_UPDATE in idle state (RFC9113§5.1)"
+          code: HTTP2Errors protocolError;
+      #invalid ->
+        H2ConnectionError
+          signal: "Received invalid stream identifier"
+          code: HTTP2Errors protocolError;
       #closed -> {Binary fromBytes: #(), #(), false, self};
       _ -> self streamWindowLive: sid increment: inc
     ]
 
   streamWindowLive: sid :: Integer
-    increment: inc :: Integer -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+      increment: inc :: Integer -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     grown := FlowControl
       updateSendWindow: (self connection streamSendWindows at: sid ifAbsent: [0])
       increment: inc
-    grown isError ifTrue: [
-      H2StreamError signal: grown error code: HTTP2Errors flowControlError streamId: sid
-    ]
+    grown isError
+      ifTrue: [H2StreamError signal: grown error code: HTTP2Errors flowControlError streamId: sid]
     conn := self connection withStreamWindowOpened: sid increment: inc
     {released, proto} := (self withConnection: conn) releaseFlowControl
     {released, #(), false, proto}
@@ -715,9 +707,9 @@ sealed typed Value subclass: HTTP2Protocol
   /// Send headers: encode and frame the block (never blocks).
   /// Answers {bytes, endStream, protocol}.
   sendHeadersFor: sid :: Integer
-    status: status :: Integer
-    headers: headers :: List(Tuple)
-    endStream: end :: Boolean -> Tuple(Binary, Boolean, HTTP2Protocol) =>
+      status: status :: Integer
+      headers: headers :: List(Tuple)
+      endStream: end :: Boolean -> Tuple(Binary, Boolean, HTTP2Protocol) =>
     pairs := headers collect: [:h :: Tuple | {(h at: 1), (h at: 2)}]
     all := pairs addFirst: {":status", status printString}
     {io, conn} := self connection encodeHeaders: all
@@ -729,25 +721,24 @@ sealed typed Value subclass: HTTP2Protocol
   /// owed to the peer (RFC 7541 §4.2) is put in front of it here.
   /// Answers {bytes, endStream, protocol} like sendHeadersFor:.
   sendBlockFor: sid :: Integer
-    block: hbf :: Binary
-    endStream: end :: Boolean -> Tuple(Binary, Boolean, HTTP2Protocol) =>
+      block: hbf :: Binary
+      endStream: end :: Boolean -> Tuple(Binary, Boolean, HTTP2Protocol) =>
     {table, resizes} := self connection sendHpack popPendingResizes
     block := resizes isEmpty
       ifTrue: [hbf]
       ifFalse: [
-        Binary
-          fromIolist: #(
-            (resizes collect: [:r :: Integer | HPACKTypes encodeInteger: r prefix: 5 flags: 32]),
-            hbf
-          )
+        Binary fromIolist: #(
+          (resizes collect: [:r :: Integer | HPACKTypes encodeInteger: r prefix: 5 flags: 32]),
+          hbf
+        )
       ]
     self frameHeaders: sid block: block endStream: end conn: (self connection withSendHpack: table)
 
   /// Frame an encoded header block as HEADERS and account END_STREAM.
   frameHeaders: sid :: Integer
-    block: hbf :: Binary
-    endStream: end :: Boolean
-    conn: conn :: HTTP2Connection -> Tuple(Binary, Boolean, HTTP2Protocol) =>
+      block: hbf :: Binary
+      endStream: end :: Boolean
+      conn: conn :: HTTP2Connection -> Tuple(Binary, Boolean, HTTP2Protocol) =>
     f := H2Headers new withStreamId: sid
     f := f withEndStream: end
     f := f withEndHeaders: true
@@ -768,16 +759,16 @@ sealed typed Value subclass: HTTP2Protocol
   /// the bytes and parks the caller with the rest, if any. Answers
   /// {#sent, bytes, protocol} or {#park, {bytes, rest, end}, protocol}.
   sendDataFor: sid :: Integer
-    data: data :: Binary
-    endStream: end :: Boolean -> Tuple(Symbol, Object, HTTP2Protocol) =>
+      data: data :: Binary
+      endStream: end :: Boolean -> Tuple(Symbol, Object, HTTP2Protocol) =>
     (self streamState: sid) match: [
       #closed -> {#error, "stream reset", self};
       _ -> self sendDataOpen: sid data: data endStream: end
     ]
 
   sendDataOpen: sid :: Integer
-    data: data :: Binary
-    endStream: end :: Boolean -> Tuple(Symbol, Object, HTTP2Protocol) =>
+      data: data :: Binary
+      endStream: end :: Boolean -> Tuple(Symbol, Object, HTTP2Protocol) =>
     allowance := self connection sendAllowance: sid
     // An empty DATA frame (the END_STREAM terminator) costs no window.
     data size =:= 0 ifTrue: [^self sendDataFit: sid data: data endStream: end]
@@ -794,8 +785,8 @@ sealed typed Value subclass: HTTP2Protocol
   /// Send a chunk that fits the windows; answers {bytes, protocol}.
   /// The single window-claim point for data sends.
   emitData: sid :: Integer
-    data: data :: Binary
-    endStream: end :: Boolean -> Tuple(Binary, HTTP2Protocol) =>
+      data: data :: Binary
+      endStream: end :: Boolean -> Tuple(Binary, HTTP2Protocol) =>
     conn := self connection withBytesSent: sid count: data size
     frame := ((H2Data new withStreamId: sid) withEndStream: end) withData: data
     bytes := H2Frame serialize: frame maxFrameSize: self maxSendFrameSize
@@ -803,8 +794,8 @@ sealed typed Value subclass: HTTP2Protocol
     {bytes, (self withConnection: (self completeIfDone: sid conn: conn2))}
 
   sendDataFit: sid :: Integer
-    data: data :: Binary
-    endStream: end :: Boolean -> Tuple(Symbol, Object, HTTP2Protocol) =>
+      data: data :: Binary
+      endStream: end :: Boolean -> Tuple(Symbol, Object, HTTP2Protocol) =>
     {bytes, proto} := self emitData: sid data: data endStream: end
     {#sent, bytes, proto}
 
@@ -816,18 +807,15 @@ sealed typed Value subclass: HTTP2Protocol
   /// with the HEADERS bytes in front: {#sent, bytes, protocol} or
   /// {#park, {bytes, rest, end}, protocol}.
   sendResponseFor: sid :: Integer
-    block: hbf :: Binary
-    data: data :: Binary
-    endStream: end :: Boolean -> Tuple(Symbol, Object, HTTP2Protocol) =>
+      block: hbf :: Binary
+      data: data :: Binary
+      endStream: end :: Boolean -> Tuple(Symbol, Object, HTTP2Protocol) =>
     (self streamState: sid) =:= #closed ifTrue: [^{#error, "stream reset", self}]
     {head, _ended, proto} := self sendBlockFor: sid block: hbf endStream: false
     (proto sendDataOpen: sid data: data endStream: end) match: [
       {#sent, bytes, next} -> {#sent, (head concat: bytes), next};
-      {
-        #park,
-        payload,
-        next
-      } -> {#park, {(head concat: (payload at: 1)), (payload at: 2), (payload at: 3)}, next};
+      {#park, payload, next} ->
+        {#park, {(head concat: (payload at: 1)), (payload at: 2), (payload at: 3)}, next};
       other -> other
     ]
 
@@ -859,15 +847,15 @@ sealed typed Value subclass: HTTP2Protocol
   errorFor: sid :: Integer status: status :: Integer -> Tuple(Binary, HTTP2Protocol) =>
     live := (self streamState: sid) isKindOf: Pid
     // A queued send is a response on its way out.
-    answered := ((self connection respEndedFor: sid) or: [live not]) or: [
-      self connection hasPendingSend: sid
-    ]
+    answered := ((self connection respEndedFor: sid) or: [live not])
+      or: [self connection hasPendingSend: sid]
     answered ifTrue: [^{Binary fromBytes: #(), self}]
     {bytes, _ended, proto} := self sendHeadersFor: sid status: status headers: #() endStream: true
     {bytes, proto}
 
   /// GOAWAY and close the connection from a stream (connection error).
-  closeFor: code :: Integer -> Tuple(Binary, HTTP2Protocol) => {self goawayBytes: code, self}
+  closeFor: code :: Integer -> Tuple(Binary, HTTP2Protocol) =>
+    {self goawayBytes: code, self}
 
   // === Actor messages ===
 
@@ -884,15 +872,16 @@ sealed typed Value subclass: HTTP2Protocol
   /// streams that never finished (no_error for normal ends,
   /// internal_error for crashes).
   downFor: ref :: Reference
-    reason: reason :: Object -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+      reason: reason :: Object -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     sid := self connection streamIdForRef: ref
     sid isNil ifTrue: [^{Binary fromBytes: #(), #(), false, self}]
     conn := self connection withMonitorForgotten: ref
     proto := self withConnection: conn
     (conn streams getPid: sid) match: [
-      p :: Pid -> reason =:= #normal
-        ifTrue: [proto downNormal: sid]
-        ifFalse: [proto downAbnormal: sid reason: reason];
+      p :: Pid ->
+        reason =:= #normal
+          ifTrue: [proto downNormal: sid]
+          ifFalse: [proto downAbnormal: sid reason: reason];
       _ -> {Binary fromBytes: #(), #(), false, proto}
     ]
 
@@ -917,10 +906,11 @@ sealed typed Value subclass: HTTP2Protocol
       ]
 
   /// A stream is completely done when both sides ended.
-  connectionIsKnownComplete: sid :: Integer -> Boolean => self connection isComplete: sid
+  connectionIsKnownComplete: sid :: Integer -> Boolean =>
+    self connection isComplete: sid
 
   downAbnormal: sid :: Integer
-    reason: reason :: Object -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+      reason: reason :: Object -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     self logStreamError: (self abnormalError: reason) streamId: sid
     {rst, failed, proto} := self resetStream: sid code: HTTP2Errors internalError
     proto2 := proto failAll: failed
@@ -932,9 +922,7 @@ sealed typed Value subclass: HTTP2Protocol
         signal: ("Stream failed: " ++ reason printString)
         code: HTTP2Errors internalError
         streamId: 0
-    ]
-      on: H2StreamError
-      do: [:e :: H2StreamError | e]
+    ] on: H2StreamError do: [:e :: H2StreamError | e]
 
   /// Parked sends expired (15 s): fail them all with a timeout error.
   /// Detached sends have no caller to fail, so their streams are reset
@@ -957,15 +945,12 @@ sealed typed Value subclass: HTTP2Protocol
   /// H2StreamError (caught by the frame loop: RST + log) or
   /// H2ConnectionError (GOAWAY + close).
   finishHeaders: frame :: H2Headers
-    streamKnown: known :: Symbol | Pid -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+      streamKnown: known :: Symbol | Pid -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     sid := frame streamId
     decoded := self connection decodeHeaders: frame fragment
     decoded match: [
-      {
-        #ok,
-        headers,
-        conn
-      } -> self routeCommitted: sid headers: headers conn: conn frame: frame known: known;
+      {#ok, headers, conn} ->
+        self routeCommitted: sid headers: headers conn: conn frame: frame known: known;
       _ -> H2ConnectionError signal: "Unable to decode headers" code: HTTP2Errors compressionError
     ]
 
@@ -974,10 +959,10 @@ sealed typed Value subclass: HTTP2Protocol
   /// (Bandit: "preserve HPAX's internal state even if we reject this
   /// stream's header list"), or the peer's next block decodes wrongly.
   routeCommitted: sid :: Integer
-    headers: headers :: List(Tuple)
-    conn: conn :: HTTP2Connection
-    frame: frame :: H2Headers
-    known: known :: Symbol | Pid -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+      headers: headers :: List(Tuple)
+      conn: conn :: HTTP2Connection
+      frame: frame :: H2Headers
+      known: known :: Symbol | Pid -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     committed := self withConnection: (conn withFragmentFrame: nil)
     known =:= #closed ifTrue: [^committed headersOnClosed: sid]
     [committed routeDecoded: sid headers: headers conn: conn frame: frame known: known]
@@ -1000,10 +985,10 @@ sealed typed Value subclass: HTTP2Protocol
       code: HTTP2Errors protocolError
 
   routeDecoded: sid :: Integer
-    headers: headers :: List(Tuple)
-    conn: conn :: HTTP2Connection
-    frame: frame :: H2Headers
-    known: known :: Symbol | Pid -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+      headers: headers :: List(Tuple)
+      conn: conn :: HTTP2Connection
+      frame: frame :: H2Headers
+      known: known :: Symbol | Pid -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     validator := HTTP2Stream new withStreamId: sid
     stringed := validator stringHeaders: headers
     // A stream cannot depend on itself (RFC 9113 §5.3.1).
@@ -1026,12 +1011,13 @@ sealed typed Value subclass: HTTP2Protocol
     limit := conn localSettings maxHeaderListSize
     limit match: [
       #infinity -> nil;
-      n :: Integer -> (HTTP2Connection headerListSize: stringed) > n ifTrue: [
-        H2StreamError
-          signal: "Received overlong headers"
-          code: HTTP2Errors enhanceYourCalm
-          streamId: sid
-      ];
+      n :: Integer ->
+        (HTTP2Connection headerListSize: stringed) > n ifTrue: [
+          H2StreamError
+            signal: "Received overlong headers"
+            code: HTTP2Errors enhanceYourCalm
+            streamId: sid
+        ];
       _ -> nil
     ]
     // The request-head checks (pseudo-headers, names, TE, content-length
@@ -1063,9 +1049,9 @@ sealed typed Value subclass: HTTP2Protocol
   /// First HEADERS for a stream: admit, open windows, buffer, wake a
   /// parked header reader, spawn.
   headersSpawn: sid :: Integer
-    frame: frame :: H2Headers
-    headers: cooked :: List(Tuple)
-    conn: conn :: HTTP2Connection -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+      frame: frame :: H2Headers
+      headers: cooked :: List(Tuple)
+      conn: conn :: HTTP2Connection -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     checked := conn checkNewStream: sid
     opened := (checked withStreamReserved: sid) withStreamOpened: sid
     buffered := opened withHeadersBuffered: sid headers: cooked endStream: frame endStream
@@ -1079,8 +1065,8 @@ sealed typed Value subclass: HTTP2Protocol
   /// the outbox (a duplicate readHeaders; the first read never parks
   /// because the spawn follows the buffered HEADERS).
   wakeHeaderReader: sid :: Integer
-    headers: cooked :: List(Tuple)
-    endStream: end :: Boolean -> HTTP2Protocol =>
+      headers: cooked :: List(Tuple)
+      endStream: end :: Boolean -> HTTP2Protocol =>
     {conn, tok} := self connection takeHeaderReader: sid
     tok isNil ifTrue: [^self withConnection: conn]
     (self withConnection: conn) withReply: #ok token: tok value: {cooked, end}
@@ -1088,9 +1074,9 @@ sealed typed Value subclass: HTTP2Protocol
   /// HEADERS on an open stream are trailers: no pseudo-headers allowed,
   /// otherwise ignored (with END_STREAM closing our read side).
   headersTrailers: sid :: Integer
-    headers: cooked :: List(Tuple)
-    endStream: end :: Boolean
-    conn: conn :: HTTP2Connection -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+      headers: cooked :: List(Tuple)
+      endStream: end :: Boolean
+      conn: conn :: HTTP2Connection -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
     // Trailers without END_STREAM are malformed (RFC 9113 §8.1).
     end ifFalse: [
       H2StreamError
@@ -1160,7 +1146,8 @@ sealed typed Value subclass: HTTP2Protocol
     {self goawayBytes: code, #(), true, self}
 
   /// Metadata for connection-level logs.
-  logMetadata -> Dictionary(Symbol, Object) => #{#plug => self config displayHandler}
+  logMetadata -> Dictionary(Symbol, Object) =>
+    #{#plug => self config displayHandler}
 
   /// Log a stream error per #logStreamErrors (#short default); answers
   /// self so Value methods stay non-void (ADR 0042).
@@ -1184,7 +1171,7 @@ sealed typed Value subclass: HTTP2Protocol
   /// GOAWAY bytes for a connection error code.
   goawayBytes: code :: Integer -> Binary =>
     H2Frame
-      serialize: (((H2Goaway new withLastStreamId: self connection lastStreamId)
-        withErrorCode: code)
-        withDebugData: (Binary fromBytes: #()))
+      serialize: (((H2Goaway new withLastStreamId: self connection lastStreamId) withErrorCode: code
+      ) withDebugData: (Binary fromBytes: #())
+      )
       maxFrameSize: self maxSendFrameSize

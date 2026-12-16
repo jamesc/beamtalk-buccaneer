@@ -19,17 +19,16 @@ TestCase subclass: FrameSerializationTest
     Binary fromBytes: #((n bitShift: -8) bitAnd: 255, n bitAnd: 255)
 
   bytes64: n :: Integer -> Binary =>
-    Binary
-      fromBytes: #(
-        (n bitShift: -56) bitAnd: 255,
-        (n bitShift: -48) bitAnd: 255,
-        (n bitShift: -40) bitAnd: 255,
-        (n bitShift: -32) bitAnd: 255,
-        (n bitShift: -24) bitAnd: 255,
-        (n bitShift: -16) bitAnd: 255,
-        (n bitShift: -8) bitAnd: 255,
-        n bitAnd: 255
-      )
+    Binary fromBytes: #(
+      (n bitShift: -56) bitAnd: 255,
+      (n bitShift: -48) bitAnd: 255,
+      (n bitShift: -40) bitAnd: 255,
+      (n bitShift: -32) bitAnd: 255,
+      (n bitShift: -24) bitAnd: 255,
+      (n bitShift: -16) bitAnd: 255,
+      (n bitShift: -8) bitAnd: 255,
+      n bitAnd: 255
+    )
 
   testBinary125 =>
     frame := (BinaryFrame new withFin: true) withData: (self payload: 125)

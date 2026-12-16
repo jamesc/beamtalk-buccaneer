@@ -17,9 +17,8 @@ TestCase subclass: ServerSocketTest
 
   /// A port nothing is listening on: bind port 0, read it, close.
   freePort =>
-    probe := ((Erlang gen_tcp)
-      listen: 0
-      with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}})) unwrap
+    probe := ((Erlang gen_tcp) listen: 0 with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}})
+    ) unwrap
     port := ((Erlang inet) port: probe) unwrap
     (Erlang gen_tcp) close: probe
     port
@@ -29,7 +28,8 @@ TestCase subclass: ServerSocketTest
   decoyPeeredAt: peerPort =>
     sock := ((Erlang gen_udp)
       open: 0
-      with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}}, {#buffer, 9216})) unwrap
+      with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}}, {#buffer, 9216})
+    ) unwrap
     ((Erlang gen_udp) connect: sock with: {127, 0, 0, 1} with: peerPort) unwrap
     sock
 
@@ -38,7 +38,8 @@ TestCase subclass: ServerSocketTest
     ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}}, {#port, localPort})) unwrap
+      with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}}, {#port, localPort})
+    ) unwrap
 
   portOf: srv => (srv listenerInfo unwrap) at: 2
 
@@ -47,9 +48,8 @@ TestCase subclass: ServerSocketTest
   /// listener set. `decoyFirst` picks which is created first, so the
   /// answer does not depend on the order `erlang:ports/0` lists them in.
   scenario: decoyFirst =>
-    srv := (Buccaneer
-      start: #{#port => 0}
-      handler: [:ex | ex sendResp: 200 headers: #() body: "ok"]) unwrap
+    srv := (Buccaneer start: #{#port => 0} handler: [:ex | ex sendResp: 200 headers: #() body: "ok"]
+    ) unwrap
     decoy := nil
     client := nil
     decoyFirst

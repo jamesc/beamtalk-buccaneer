@@ -59,16 +59,17 @@ sealed typed Value subclass: BuccaneerTelemetry
     (ProcessDictionary at: self tracedKey) =:= false ifTrue: [false] ifFalse: [true]
 
   /// A span that emits nothing.
-  class silent -> BuccaneerTelemetry => BuccaneerTelemetry new withEnabled: false
+  class silent -> BuccaneerTelemetry =>
+    BuccaneerTelemetry new withEnabled: false
 
   /// Native monotonic time, as `telemetry` expects.
   class monotonicTime -> Integer => Erlang erlang monotonic_time
 
   /// Emit `[buccaneer, span, name]`.
   class emit: span :: Symbol
-    name: name :: Symbol
-    measurements: measurements :: Dictionary(Symbol, Object)
-    metadata: metadata :: Dictionary(Symbol, Object) -> Nil =>
+      name: name :: Symbol
+      measurements: measurements :: Dictionary(Symbol, Object)
+      metadata: metadata :: Dictionary(Symbol, Object) -> Nil =>
     Telemetry
       execute: ((#(#buccaneer) add: span) add: name)
       measurements: measurements
@@ -77,8 +78,8 @@ sealed typed Value subclass: BuccaneerTelemetry
   /// Start a span: emit its `start` event and answer it. `measurements`
   /// may supply `#monotonic_time`; otherwise it is now.
   class startSpan: name :: Symbol
-    measurements: measurements :: Dictionary(Symbol, Object)
-    metadata: metadata :: Dictionary(Symbol, Object) -> BuccaneerTelemetry =>
+      measurements: measurements :: Dictionary(Symbol, Object)
+      metadata: metadata :: Dictionary(Symbol, Object) -> BuccaneerTelemetry =>
     timed := (measurements includesKey: #monotonic_time)
       ifTrue: [measurements]
       ifFalse: [measurements at: #monotonic_time put: self monotonicTime]
@@ -98,11 +99,10 @@ sealed typed Value subclass: BuccaneerTelemetry
   /// Catalina's spans there is no exception marker to honour: the
   /// pipeline emits either `stop` or `exception`, never both.
   stopWith: measurements :: Dictionary(Symbol, Object)
-    metadata: metadata :: Dictionary(Symbol, Object) -> BuccaneerTelemetry =>
+      metadata: metadata :: Dictionary(Symbol, Object) -> BuccaneerTelemetry =>
     self.enabled ifFalse: [^self]
-    now :: Integer := (measurements at: #monotonic_time ifAbsent: [nil]) ifNil: [
-      BuccaneerTelemetry monotonicTime
-    ]
+    now :: Integer := (measurements at: #monotonic_time ifAbsent: [nil])
+      ifNil: [BuccaneerTelemetry monotonicTime]
     timed := (measurements at: #monotonic_time put: now) at: #duration put: now - self startTime
     self untimedEvent: #stop measurements: timed metadata: (self.startMetadata merge: metadata)
 
@@ -110,12 +110,15 @@ sealed typed Value subclass: BuccaneerTelemetry
   /// in Bandit (`Bandit.Telemetry.span_exception`, kept for pre-1.5.7
   /// compatibility), an `#error` kind is reported as `#exit`.
   exceptionKind: kind :: Symbol
-    reason: reason :: Object
-    stacktrace: stacktrace :: Object -> BuccaneerTelemetry =>
+      reason: reason :: Object
+      stacktrace: stacktrace :: Object -> BuccaneerTelemetry =>
     self.enabled ifFalse: [^self]
     mapped := kind =:= #error ifTrue: [#exit] ifFalse: [kind]
-    metadata := self.startMetadata
-      merge: #{#kind => mapped, #exception => reason, #stacktrace => stacktrace}
+    metadata := self.startMetadata merge: #{
+      #kind => mapped,
+      #exception => reason,
+      #stacktrace => stacktrace
+    }
     self
       untimedEvent: #exception
       measurements: #{#monotonic_time => BuccaneerTelemetry monotonicTime}
@@ -123,8 +126,8 @@ sealed typed Value subclass: BuccaneerTelemetry
 
   /// An event stamped with the span's context.
   untimedEvent: name :: Symbol
-    measurements: measurements :: Dictionary(Symbol, Object)
-    metadata: metadata :: Dictionary(Symbol, Object) -> BuccaneerTelemetry =>
+      measurements: measurements :: Dictionary(Symbol, Object)
+      metadata: metadata :: Dictionary(Symbol, Object) -> BuccaneerTelemetry =>
     BuccaneerTelemetry
       emit: self.spanName
       name: name

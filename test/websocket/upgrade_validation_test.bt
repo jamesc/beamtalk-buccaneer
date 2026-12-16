@@ -10,17 +10,18 @@ TestCase subclass: UpgradeValidationTest
     ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
       with: port
-      with: #(#binary, {#packet, #raw}, {#active, false})) unwrap
+      with: #(#binary, {#packet, #raw}, {#active, false})
+    ) unwrap
 
   server =>
-    (Buccaneer
-      start: #{
-        #port => 0,
-        #handler => [:ex |
-          result := UpgradeValidation validate: ex
-          ex sendResp: 200 headers: #() body: (result ifOk: [:v | "ok"] ifError: [:e | e])
-        ]
-      }) unwrap
+    (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex |
+        result := UpgradeValidation validate: ex
+        ex sendResp: 200 headers: #() body: (result ifOk: [:v | "ok"] ifError: [:e | e])
+      ]
+    }
+    ) unwrap
 
   /// The reply body: every request carries `connection: close`, so
   /// read byte-wise to the end (a block read would wait for its full

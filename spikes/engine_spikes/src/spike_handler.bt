@@ -115,12 +115,14 @@ typed Handler subclass: SpikeHandler
         {#buccaneer_exchange, _r} -> true;
         _ -> false
       ]
-    ]) size
+    ]
+    ) size
     heap := Erlang erlang process_info: Erlang erlang self with: #total_heap_size
     (probe match: [
       p :: SpikeProbe -> p;
       _ -> nil
-    ]) ifNotNil: [:p | p record: {self.served, keys size, heap, exchanges, keys, self.dataCalls}!]
+    ]
+    ) ifNotNil: [:p | p record: {self.served, keys size, heap, exchanges, keys, self.dataCalls}!]
     nil
 
   served -> Integer => self.served

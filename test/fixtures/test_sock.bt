@@ -48,10 +48,10 @@ sealed typed Value subclass: TestSock
   /// One scripted answer. #raise signals "boom" (a handler bug);
   /// #stopError carries reason: and code:.
   answer: kind :: Symbol
-    frames: frames :: List
-    code: code :: Integer
-    detail: detail :: String
-    reason: reason :: Object -> WebSocketResult =>
+      frames: frames :: List
+      code: code :: Integer
+      detail: detail :: String
+      reason: reason :: Object -> WebSocketResult =>
     kind =:= #raise ifTrue: [Error signal: "boom"]
     kind match: [
       #ok -> WebSocketResult ok: self;
@@ -93,12 +93,13 @@ sealed typed Value subclass: TestSock
       #echo -> WebSocketResult push: message state: self;
       #record -> self record: message;
       #pid -> self pushPid;
-      _ -> self
-        answer: self inAnswer
-        frames: self inFrames
-        code: self inCode
-        detail: self inDetail
-        reason: self inReason
+      _ ->
+        self
+          answer: self inAnswer
+          frames: self inFrames
+          code: self inCode
+          detail: self inDetail
+          reason: self inReason
     ]
 
   handleInfo: message :: Object -> WebSocketResult =>
@@ -106,12 +107,13 @@ sealed typed Value subclass: TestSock
       #echo -> WebSocketResult ok: self;
       #record -> self record: message;
       #pid -> self pushPid;
-      _ -> self
-        answer: self infoAnswer
-        frames: self infoFrames
-        code: self infoCode
-        detail: self infoDetail
-        reason: self infoReason
+      _ ->
+        self
+          answer: self infoAnswer
+          frames: self infoFrames
+          code: self infoCode
+          detail: self infoDetail
+          reason: self infoReason
     ]
 
   handleControl: message :: Tuple(Symbol, Binary) -> WebSocketResult =>
@@ -119,12 +121,13 @@ sealed typed Value subclass: TestSock
       #echo -> WebSocketResult push: message state: self;
       #record -> self record: message;
       #pid -> self pushPid;
-      _ -> self
-        answer: self controlAnswer
-        frames: self controlFrames
-        code: self controlCode
-        detail: self controlDetail
-        reason: self controlReason
+      _ ->
+        self
+          answer: self controlAnswer
+          frames: self controlFrames
+          code: self controlCode
+          detail: self controlDetail
+          reason: self controlReason
     ]
 
   /// Log the message; a "dump" pushes the whole log back in a
@@ -143,13 +146,14 @@ sealed typed Value subclass: TestSock
 
   dumpData: data :: Object opcode: op :: Symbol message: message :: Object -> WebSocketResult =>
     data match: [
-      b :: Binary -> ((b asStringUnchecked) =:= "dump")
-        ifTrue: [
-          ^WebSocketResult
-            push: {op, Binary fromIolist: #(self log printString)}
-            state: (self withLog: (self log addFirst: message))
-        ]
-        ifFalse: [WebSocketResult ok: (self withLog: (self log addFirst: message))];
+      b :: Binary ->
+        ((b asStringUnchecked) =:= "dump")
+          ifTrue: [
+            ^WebSocketResult
+              push: {op, Binary fromIolist: #(self log printString)}
+              state: (self withLog: (self log addFirst: message))
+          ]
+          ifFalse: [WebSocketResult ok: (self withLog: (self log addFirst: message))];
       _ -> WebSocketResult ok: (self withLog: (self log addFirst: message))
     ]
 

@@ -136,11 +136,11 @@ sealed typed Value subclass: Compression
   /// - `emptyBody` (Boolean) — whether the body is known to be empty.
   /// - `streamable` (Boolean) — whether the body arrives in pieces.
   class start: encoding :: String | Nil
-    status: status :: Integer
-    headers: hs :: HttpHeaders
-    options: http :: HttpOptions
-    emptyBody: emptyBody :: Boolean
-    streamable: streamable :: Boolean -> Tuple(HttpHeaders, Compression) =>
+      status: status :: Integer
+      headers: hs :: HttpHeaders
+      options: http :: HttpOptions
+      emptyBody: emptyBody :: Boolean
+      streamable: streamable :: Boolean -> Tuple(HttpHeaders, Compression) =>
     varied := self addVary: hs status: status options: http
     // An isNil guard, not a match: whose `^` arm would widen the type (BT-4458).
     encoding isNil
@@ -158,21 +158,21 @@ sealed typed Value subclass: Compression
 
   /// start:status:headers:options:emptyBody:streamable: once a coding was negotiated.
   class startCoding: coding :: String
-    status: status :: Integer
-    headers: hs :: HttpHeaders
-    varied: varied :: HttpHeaders
-    options: http :: HttpOptions
-    emptyBody: emptyBody :: Boolean
-    streamable: streamable :: Boolean -> Tuple(HttpHeaders, Compression) =>
+      status: status :: Integer
+      headers: hs :: HttpHeaders
+      varied: varied :: HttpHeaders
+      options: http :: HttpOptions
+      emptyBody: emptyBody :: Boolean
+      streamable: streamable :: Boolean -> Tuple(HttpHeaders, Compression) =>
     eligible := (status =/= 204 and: [
       status =/= 304 and: [
         emptyBody not and: [
-          (Headers getHeader: hs name: "content-encoding") isNil and: [
-            (self strongEtag: hs) not and: [(self noTransform: hs) not]
-          ]
+          (Headers getHeader: hs name: "content-encoding") isNil
+            and: [(self strongEtag: hs) not and: [(self noTransform: hs) not]]
         ]
       ]
-    ])
+    ]
+    )
     eligible ifFalse: [^{varied, self identity}]
     context := self open: coding options: http streamable: streamable
     context method =:= #identity ifTrue: [^{varied, context}]
@@ -181,8 +181,8 @@ sealed typed Value subclass: Compression
   /// `vary: accept-encoding` unless the status is 204, compression is
   /// off, or a `vary` header already names it (any casing).
   class addVary: hs :: HttpHeaders
-    status: status :: Integer
-    options: http :: HttpOptions -> HttpHeaders =>
+      status: status :: Integer
+      options: http :: HttpOptions -> HttpHeaders =>
     status =:= 204 ifTrue: [^hs]
     (self enabled: http) ifFalse: [^hs]
     (Headers headerContainsToken: hs name: "vary" token: "accept-encoding") ifTrue: [^hs]
@@ -203,14 +203,13 @@ sealed typed Value subclass: Compression
   /// The context for one coding (Bandit's start_stream). gzip and zstd
   /// only for a whole body; anything unsupported is identity.
   class open: encoding :: String
-    options: http :: HttpOptions
-    streamable: streamable :: Boolean -> Compression =>
+      options: http :: HttpOptions
+      streamable: streamable :: Boolean -> Compression =>
     encoding =:= "deflate" ifTrue: [^self openDeflate: (self section: http key: #deflateOptions)]
     streamable ifTrue: [^self identity]
     (encoding =:= "gzip" or: [encoding =:= "x-gzip"]) ifTrue: [^Compression new withMethod: #gzip]
-    (encoding =:= "zstd" and: [self zstdAvailable]) ifTrue: [
-      ^self openZstd: (self section: http key: #zstdOptions)
-    ]
+    (encoding =:= "zstd" and: [self zstdAvailable])
+      ifTrue: [^self openZstd: (self section: http key: #zstdOptions)]
     self identity
 
   /// A nested options Dictionary, empty when absent.
@@ -251,7 +250,8 @@ sealed typed Value subclass: Compression
     ]
     {encoded, (self withBytesIn: self bytesIn + size)}
 
-  zstdCompress: chunk :: Object -> Object => (Erlang zstd) compress: chunk with: self libContext
+  zstdCompress: chunk :: Object -> Object =>
+    (Erlang zstd) compress: chunk with: self libContext
 
   /// Finish the body: the trailing iodata (empty unless deflate), with
   /// the stream released.

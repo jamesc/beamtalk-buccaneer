@@ -21,8 +21,9 @@ sealed typed Value subclass: FrameExtractor
   pushData: data :: Binary -> FrameExtractor =>
     self mode match: [
       #headerParsing -> self withHeader: (self header concat: data);
-      _ -> (self withChunks: (self chunks addFirst: data))
-        withPayloadLength: (self payloadLength + data size)
+      _ ->
+        (self withChunks: (self chunks addFirst: data))
+          withPayloadLength: (self payloadLength + data size)
     ]
 
   /// Pop one frame: {updated, #more} or {updated, Result}.
@@ -48,15 +49,15 @@ sealed typed Value subclass: FrameExtractor
   /// Split the buffered bytes at the header end: the head stays the
   /// header, the tail becomes the first payload chunk.
   transitionToPayload: headerLength :: Integer
-    required: requiredLength :: Integer -> FrameExtractor =>
+      required: requiredLength :: Integer -> FrameExtractor =>
     buffered := self header size - headerLength
     payload := self header part: headerLength size: buffered
     (((((self withHeader: (self header part: 0 size: headerLength))
-      withChunks: (buffered =:= 0 ifTrue: [#()] ifFalse: [#(payload)]))
-      withPayloadLength: buffered)
-      withRequiredLength: requiredLength)
-      withHeaderLength: headerLength)
-      withMode: #payloadParsing
+      withChunks: (buffered =:= 0 ifTrue: [#()] ifFalse: [#(payload)])
+    ) withPayloadLength: buffered
+    ) withRequiredLength: requiredLength
+    ) withHeaderLength: headerLength
+    ) withMode: #payloadParsing
 
   /// Join the chunks once the declared length has arrived, parse the
   /// frame, and keep any trailing bytes as the next header.

@@ -77,7 +77,8 @@ typed Object subclass: Clock
     "{dayName}, {day} {monthName} {year} {clock} GMT"
 
   /// Indexed by DateTime>>weekday: Monday = 1 through Sunday = 7.
-  class dayNames -> List(String) => #("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+  class dayNames -> List(String) =>
+    #("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
   class monthNames -> List(String) =>
     #("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")

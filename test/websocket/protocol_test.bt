@@ -25,7 +25,8 @@ TestCase subclass: ProtocolTest
     (Ets named: self termTable) removeKey: #pid
     (Buccaneer
       start: (#{#port => 0} merge: cfg)
-      handler: [:ex | ex upgradeToWebSocket: sock options: uopts]) unwrap
+      handler: [:ex | ex upgradeToWebSocket: sock options: uopts]
+    ) unwrap
 
   /// Wait out a previous connection's terminate, then clear it, so a
   /// later server in the same test reads only its own reason.
@@ -34,7 +35,8 @@ TestCase subclass: ProtocolTest
     (Ets named: self termTable) removeKey: #terminate
     nil
 
-  echoSock => ((TestSock new withControlAnswer: #echo) withTable: self termTable)
+  echoSock =>
+    ((TestSock new withControlAnswer: #echo) withTable: self termTable)
 
   termSock => (TestSock new withTable: self termTable)
 
@@ -45,17 +47,15 @@ TestCase subclass: ProtocolTest
     self assert: status equals: "HTTP/1.1 101 Switching Protocols"
 
   shakeDeflate: client :: Tuple =>
-    {
-      status,
-      _
-    } := WebSocketClient
+    {status, _} := WebSocketClient
       handshake: client
       path: "/"
       extensions: #("permessage-deflate")
       headers: #()
     self assert: status equals: "HTTP/1.1 101 Switching Protocols"
 
-  textOf: client :: Tuple -> String => (WebSocketClient recvText: client) asStringUnchecked
+  textOf: client :: Tuple -> String =>
+    (WebSocketClient recvText: client) asStringUnchecked
 
   closeBytes: code :: Integer =>
     Binary fromBytes: #((code bitShift: -8) bitAnd: 255, code bitAnd: 255)
@@ -98,8 +98,11 @@ TestCase subclass: ProtocolTest
     srv := self serverWith: self echoSock config: #{} upgrade: #{}
     client := WebSocketClient connect: (self portOf: srv)
     self shake: client
-    first := Binary
-      fromIolist: #((Binary fromBytes: #(129, 130, 0, 0, 0, 0)), "OK", (Binary fromBytes: #(129)))
+    first := Binary fromIolist: #(
+      (Binary fromBytes: #(129, 130, 0, 0, 0, 0)),
+      "OK",
+      (Binary fromBytes: #(129))
+    )
     (WebSocketClient send: client bytes: first) unwrap
     self assert: (self textOf: client) equals: "OK"
     rest := Binary fromIolist: #((Binary fromBytes: #(130, 0, 0, 0, 0)), "OK")
@@ -112,13 +115,12 @@ TestCase subclass: ProtocolTest
     srv := self serverWith: self echoSock config: #{} upgrade: #{}
     client := WebSocketClient connect: (self portOf: srv)
     self shake: client
-    both := Binary
-      fromIolist: #(
-        (Binary fromBytes: #(129, 130, 0, 0, 0, 0)),
-        "OK",
-        (Binary fromBytes: #(129, 130, 0, 0, 0, 0)),
-        "OK"
-      )
+    both := Binary fromIolist: #(
+      (Binary fromBytes: #(129, 130, 0, 0, 0, 0)),
+      "OK",
+      (Binary fromBytes: #(129, 130, 0, 0, 0, 0)),
+      "OK"
+    )
     (WebSocketClient send: client bytes: both) unwrap
     self assert: (self textOf: client) equals: "OK"
     self assert: (self textOf: client) equals: "OK"
@@ -166,9 +168,9 @@ TestCase subclass: ProtocolTest
     WebSocketClient sendText: client data: (self bytesOf: ("0123456789" repeat: 200001))
     Timer sleep: 500
     self assert: self awaitTerm equals: {#error, {#deserializing, #max_frame_size_exceeded}}
-    self
-      assert: ((LogCapture await: "max_frame_size_exceeded" in: log)
-        includesSubstring: "max_frame_size_exceeded")
+    self assert: ((LogCapture await: "max_frame_size_exceeded" in: log)
+      includesSubstring: "max_frame_size_exceeded"
+    )
     self assert: (srv stop: 5000) isOk
 
   // ===== fragmentation =====
@@ -269,10 +271,7 @@ TestCase subclass: ProtocolTest
   testNegotiatesCompression =>
     srv := self serverWith: self echoSock config: #{#websocket => #{#compress => true}} upgrade: #{}
     client := WebSocketClient connect: (self portOf: srv)
-    {
-      status,
-      headers
-    } := WebSocketClient
+    {status, headers} := WebSocketClient
       handshake: client
       path: "/"
       extensions: #("permessage-deflate")
@@ -282,8 +281,9 @@ TestCase subclass: ProtocolTest
     self assert: (headers includes: "cache-control: max-age=0, private, must-revalidate")
     WebSocketClient sendDeflatedText: client data: "OK"
     self
-      assert: ((WebSocketClient
-        inflateRaw: (WebSocketClient recvDeflatedText: client)) asStringUnchecked)
+      assert: ((WebSocketClient inflateRaw: (WebSocketClient recvDeflatedText: client)
+      ) asStringUnchecked
+      )
       equals: "OK"
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
@@ -294,10 +294,7 @@ TestCase subclass: ProtocolTest
       config: #{#websocket => #{#compress => false}}
       upgrade: #{}
     client := WebSocketClient connect: (self portOf: srv)
-    {
-      status,
-      headers
-    } := WebSocketClient
+    {status, headers} := WebSocketClient
       handshake: client
       path: "/"
       extensions: #("permessage-deflate")
@@ -317,8 +314,9 @@ TestCase subclass: ProtocolTest
     self shakeDeflate: client
     WebSocketClient sendDeflatedText: client data: "OK"
     self
-      assert: ((WebSocketClient
-        inflateRaw: (WebSocketClient recvDeflatedText: client)) asStringUnchecked)
+      assert: ((WebSocketClient inflateRaw: (WebSocketClient recvDeflatedText: client)
+      ) asStringUnchecked
+      )
       equals: "OK"
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
@@ -329,8 +327,9 @@ TestCase subclass: ProtocolTest
     self shakeDeflate: client
     WebSocketClient sendDeflatedBinary: client data: "OK"
     self
-      assert: ((WebSocketClient
-        inflateRaw: (WebSocketClient recvDeflatedBinary: client)) asStringUnchecked)
+      assert: ((WebSocketClient inflateRaw: (WebSocketClient recvDeflatedBinary: client)
+      ) asStringUnchecked
+      )
       equals: "OK"
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
@@ -345,8 +344,9 @@ TestCase subclass: ProtocolTest
     WebSocketClient sendContinuation: client data: (deflated part: 1 size: 1) fin: false
     WebSocketClient sendContinuation: client data: (deflated part: 2 size: size - 2) fin: true
     self
-      assert: ((WebSocketClient
-        inflateRaw: (WebSocketClient recvDeflatedText: client)) asStringUnchecked)
+      assert: ((WebSocketClient inflateRaw: (WebSocketClient recvDeflatedText: client)
+      ) asStringUnchecked
+      )
       equals: "OK"
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
@@ -361,8 +361,9 @@ TestCase subclass: ProtocolTest
     WebSocketClient sendContinuation: client data: (deflated part: 1 size: 1) fin: false
     WebSocketClient sendContinuation: client data: (deflated part: 2 size: size - 2) fin: true
     self
-      assert: ((WebSocketClient
-        inflateRaw: (WebSocketClient recvDeflatedBinary: client)) asStringUnchecked)
+      assert: ((WebSocketClient inflateRaw: (WebSocketClient recvDeflatedBinary: client)
+      ) asStringUnchecked
+      )
       equals: "OK"
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
@@ -386,25 +387,24 @@ TestCase subclass: ProtocolTest
     self assert: self awaitTerm equals: {#error, "Received compressed frame inflating too much"}
     self assert: (WebSocketClient recvClose: client) equals: (self closeBytes: 1009)
     self assert: (self awaitClosed: client) equals: true
-    self
-      assert: ((LogCapture await: "inflating too much" in: log)
-        includesSubstring: "inflating too much")
+    self assert: ((LogCapture await: "inflating too much" in: log)
+      includesSubstring: "inflating too much"
+    )
     self assert: (srv stop: 5000) isOk
 
   testMaxInflateRatio =>
     // A payload inflating ~10:1, large enough that inflation spans
     // several safeInflate rounds but within the default ratio of 25
     // (Bandit protocol_test, "respects max_inflate_ratio").
-    block := Binary
-      fromIolist: ((1 to: 6000) collect: [:i |
-        Binary
-          fromBytes: #(
-            ((i bitShift: -24) bitAnd: 255),
-            ((i bitShift: -16) bitAnd: 255),
-            ((i bitShift: -8) bitAnd: 255),
-            (i bitAnd: 255)
-          )
-      ])
+    block := Binary fromIolist: ((1 to: 6000) collect: [:i |
+      Binary fromBytes: #(
+        ((i bitShift: -24) bitAnd: 255),
+        ((i bitShift: -16) bitAnd: 255),
+        ((i bitShift: -8) bitAnd: 255),
+        (i bitAnd: 255)
+      )
+    ]
+    )
     payload := Binary fromIolist: #(block, block, block, block, block, block)
     deflated := WebSocketClient deflateRaw: payload
     srv := self serverWith: self echoSock config: #{#websocket => #{#compress => true}} upgrade: #{}
@@ -428,9 +428,9 @@ TestCase subclass: ProtocolTest
     self assert: self awaitTerm equals: {#error, "Received compressed frame inflating too much"}
     self assert: (WebSocketClient recvClose: client2) equals: (self closeBytes: 1009)
     self assert: (self awaitClosed: client2) equals: true
-    self
-      assert: ((LogCapture await: "inflating too much" in: log)
-        includesSubstring: "inflating too much")
+    self assert: ((LogCapture await: "inflating too much" in: log)
+      includesSubstring: "inflating too much"
+    )
     self assert: (srv2 stop: 5000) isOk
 
   /// The ratio budget is checked before each further round, as Bandit's
@@ -527,7 +527,8 @@ TestCase subclass: ProtocolTest
   // ===== close handshakes =====
   testServerCloseHandshake =>
     sock := ((((TestSock new withInAnswer: #pid) withPidTable: self termTable) withStopOn: "normal")
-      withTable: self termTable)
+      withTable: self termTable
+    )
     srv := self serverWith: sock config: #{} upgrade: #{}
     client := WebSocketClient connect: (self portOf: srv)
     self shake: client
@@ -546,7 +547,8 @@ TestCase subclass: ProtocolTest
 
   testDirtyClientClose =>
     sock := (((TestSock new withInAnswer: #pid) withPidTable: self termTable)
-      withTable: self termTable)
+      withTable: self termTable
+    )
     srv := self serverWith: sock config: #{} upgrade: #{}
     client := WebSocketClient connect: (self portOf: srv)
     self shake: client
@@ -560,7 +562,8 @@ TestCase subclass: ProtocolTest
 
   testCleanClientClose =>
     sock := (((TestSock new withInAnswer: #pid) withPidTable: self termTable)
-      withTable: self termTable)
+      withTable: self termTable
+    )
     srv := self serverWith: sock config: #{} upgrade: #{}
     client := WebSocketClient connect: (self portOf: srv)
     self shake: client
@@ -576,7 +579,8 @@ TestCase subclass: ProtocolTest
 
   testCloseInterleaved =>
     sock := (((TestSock new withInAnswer: #pid) withPidTable: self termTable)
-      withTable: self termTable)
+      withTable: self termTable
+    )
     srv := self serverWith: sock config: #{} upgrade: #{}
     client := WebSocketClient connect: (self portOf: srv)
     self shake: client
@@ -612,11 +616,15 @@ TestCase subclass: ProtocolTest
     self
       assert: self awaitTerm
       equals: {#error, "Received unexpected continuation frame (RFC6455§5.4)"}
-    self assert: (WebSocketClient recvClose: client) equals: (self closeBytes: 1002)
-    self assert: (self awaitClosed: client) equals: true
     self
-      assert: ((LogCapture await: "unexpected continuation" in: log)
-        includesSubstring: "unexpected continuation")
+      assert: (WebSocketClient recvClose: client)
+      equals: (self closeBytes: 1002)
+    self
+      assert: (self awaitClosed: client)
+      equals: true
+    self assert: ((LogCapture await: "unexpected continuation" in: log)
+      includesSubstring: "unexpected continuation"
+    )
     self assert: (srv stop: 5000) isOk
 
   testTextDuringContinuation =>
@@ -643,9 +651,9 @@ TestCase subclass: ProtocolTest
     self assert: self awaitTerm equals: {#error, "Received unexpected binary frame (RFC6455§5.4)"}
     self assert: (WebSocketClient recvClose: client) equals: (self closeBytes: 1002)
     self assert: (self awaitClosed: client) equals: true
-    self
-      assert: ((LogCapture await: "unexpected binary" in: log)
-        includesSubstring: "unexpected binary")
+    self assert: ((LogCapture await: "unexpected binary" in: log)
+      includesSubstring: "unexpected binary"
+    )
     self assert: (srv stop: 5000) isOk
 
   testCompressedWithoutDeflate =>
@@ -657,11 +665,15 @@ TestCase subclass: ProtocolTest
     self
       assert: self awaitTerm
       equals: {#error, "Received unexpected compressed frame (RFC6455§5.2)"}
-    self assert: (WebSocketClient recvClose: client) equals: (self closeBytes: 1002)
-    self assert: (self awaitClosed: client) equals: true
     self
-      assert: ((LogCapture await: "unexpected compressed" in: log)
-        includesSubstring: "unexpected compressed")
+      assert: (WebSocketClient recvClose: client)
+      equals: (self closeBytes: 1002)
+    self
+      assert: (self awaitClosed: client)
+      equals: true
+    self assert: ((LogCapture await: "unexpected compressed" in: log)
+      includesSubstring: "unexpected compressed"
+    )
     self assert: (srv stop: 5000) isOk
 
   testMalformedCompressed =>
@@ -718,7 +730,8 @@ TestCase subclass: ProtocolTest
   testDeserializationLogged =>
     log := LogCapture attach: #protocolLog
     sock := (((TestSock new withInAnswer: #pid) withPidTable: self termTable)
-      withTable: self termTable)
+      withTable: self termTable
+    )
     srv := self serverWith: sock config: #{} upgrade: #{}
     client := WebSocketClient connect: (self portOf: srv)
     self shake: client
@@ -729,8 +742,12 @@ TestCase subclass: ProtocolTest
     self
       assert: self awaitTerm
       equals: {#error, {#deserializing, "Received unsupported RSV flags 2"}}
-    self assert: (WebSocketClient recvClose: client) equals: (self closeBytes: 1002)
-    self assert: (self awaitClosed: client) equals: true
+    self
+      assert: (WebSocketClient recvClose: client)
+      equals: (self closeBytes: 1002)
+    self
+      assert: (self awaitClosed: client)
+      equals: true
     self assert: ((LogCapture await: "RSV flags 2" in: log) includesSubstring: "RSV flags 2")
     Timer sleep: 100
     self deny: (self isAlive: pid)
@@ -739,7 +756,8 @@ TestCase subclass: ProtocolTest
   testDeserializationNotLogged =>
     log := LogCapture attach: #protocolLog
     sock := (((TestSock new withInAnswer: #pid) withPidTable: self termTable)
-      withTable: self termTable)
+      withTable: self termTable
+    )
     srv := self
       serverWith: sock
       config: #{#websocket => #{#logProtocolErrors => false}}
@@ -752,8 +770,12 @@ TestCase subclass: ProtocolTest
     self
       assert: self awaitTerm
       equals: {#error, {#deserializing, "Received unsupported RSV flags 2"}}
-    self assert: (WebSocketClient recvClose: client) equals: (self closeBytes: 1002)
-    self assert: (self awaitClosed: client) equals: true
+    self
+      assert: (WebSocketClient recvClose: client)
+      equals: (self closeBytes: 1002)
+    self
+      assert: (self awaitClosed: client)
+      equals: true
     Timer sleep: 500
     content := File readAll: log
     self deny: ((content isError ifTrue: [""] ifFalse: [content value]) includesSubstring: "RSV")
@@ -786,8 +808,9 @@ TestCase subclass: ProtocolTest
 
   testCloseReplyTimeout =>
     sock := ((((TestSock new withInAnswer: #pid) withPidTable: self termTable)
-      withTable: self termTable)
-      withStopOn: "normal")
+      withTable: self termTable
+    ) withStopOn: "normal"
+    )
     srv := self serverWith: sock config: #{} upgrade: #{#timeout => 100}
     client := WebSocketClient connect: (self portOf: srv)
     self shake: client

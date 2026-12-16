@@ -20,33 +20,29 @@ sealed Object subclass: CompressionRoutes
 
   /// The same over TLS with ALPN `h2`, as Bandit's HTTP/2 tests run.
   class tlsServerWith: http =>
-    (Buccaneer
-      start: #{
-        #port => 0,
-        #scheme => #https,
-        #certfile => "test/fixtures/cert.pem",
-        #keyfile => "test/fixtures/key.pem",
-        #catalina => #{#transportOptions => #({#alpn_preferred_protocols, #("h2")})},
-        #http => http,
-        #handler => [:ex | self handle: ex]
-      }) unwrap
+    (Buccaneer start: #{
+      #port => 0,
+      #scheme => #https,
+      #certfile => "test/fixtures/cert.pem",
+      #keyfile => "test/fixtures/key.pem",
+      #catalina => #{#transportOptions => #({#alpn_preferred_protocols, #("h2")})},
+      #http => http,
+      #handler => [:ex | self handle: ex]
+    }
+    ) unwrap
 
   class tlsServer => self tlsServerWith: #{}
 
   class handle: ex =>
     path := ex path
-    path =:= "/send_big_body" ifTrue: [
-      ^ex sendResp: 200 headers: #({"content-length", "10000"}) body: self bigBody
-    ]
-    path =:= "/send_big_body_with_vary_accept_encoding" ifTrue: [
-      ^self send: ex header: {"vary", "accept-encoding"}
-    ]
-    path =:= "/send_big_body_with_vary_mixed_case" ifTrue: [
-      ^self send: ex header: {"vary", "Accept-Encoding"}
-    ]
-    path =:= "/send_big_body_with_vary_accept_language" ifTrue: [
-      ^self send: ex header: {"vary", "accept-language"}
-    ]
+    path =:= "/send_big_body"
+      ifTrue: [^ex sendResp: 200 headers: #({"content-length", "10000"}) body: self bigBody]
+    path =:= "/send_big_body_with_vary_accept_encoding"
+      ifTrue: [^self send: ex header: {"vary", "accept-encoding"}]
+    path =:= "/send_big_body_with_vary_mixed_case"
+      ifTrue: [^self send: ex header: {"vary", "Accept-Encoding"}]
+    path =:= "/send_big_body_with_vary_accept_language"
+      ifTrue: [^self send: ex header: {"vary", "accept-language"}]
     path =:= "/send_204" ifTrue: [^ex sendResp: 204 headers: #() body: "this is an invalid body"]
     path =:= "/send_304" ifTrue: [^ex sendResp: 304 headers: #() body: "abcde"]
     path =:= "/send_empty" ifTrue: [^ex sendResp: 200 headers: #() body: ""]
@@ -66,9 +62,8 @@ sealed Object subclass: CompressionRoutes
     path =:= "/send_weak_etag" ifTrue: [^self send: ex header: {"etag", "W/""1234"""}]
     path =:= "/send_malformed_w_etag" ifTrue: [^self send: ex header: {"etag", "Wonky"}]
     path =:= "/send_no_transform" ifTrue: [^self send: ex header: {"cache-control", "no-transform"}]
-    path =:= "/send_mixed_case_no_transform" ifTrue: [
-      ^self send: ex header: {"cache-control", "No-Transform"}
-    ]
+    path =:= "/send_mixed_case_no_transform"
+      ifTrue: [^self send: ex header: {"cache-control", "No-Transform"}]
     path =:= "/send_big_body_chunked" ifTrue: [
       ex sendChunked: 200 headers: #()
       10 timesRepeat: [ex chunk: ("a" repeat: 1000)]

@@ -1,6 +1,8 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
+type StepResult = Tuple(Binary, List(Integer), Boolean, HTTP2Protocol)
+
 /// Bandit.HTTP2.Handler as a Value: one per connection, held in the
 /// connection handler's userState. Feeds bytes into the frame loop,
 /// answers socket bytes and actions; the connection actor performs
@@ -505,7 +507,7 @@ sealed typed Value subclass: HTTP2Protocol
 
   /// CONTINUATION: must follow a fragmented HEADERS for the same
   /// stream; END_HEADERS decodes the whole block.
-  continuationFor: frame :: H2Continuation -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+  continuationFor: frame :: H2Continuation -> StepResult =>
     sid := frame streamId
     frag := self connection fragmentFrame
     frag isNil ifTrue: [
@@ -638,7 +640,7 @@ sealed typed Value subclass: HTTP2Protocol
 
   /// WINDOW_UPDATE: grow a stream or the connection window, then
   /// release parked work.
-  windowUpdateFor: frame :: H2WindowUpdate -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+  windowUpdateFor: frame :: H2WindowUpdate -> StepResult =>
     sid := frame streamId
     sid =:= 0
       ifTrue: [^self connWindowOpened: frame sizeIncrement]
@@ -1148,7 +1150,7 @@ sealed typed Value subclass: HTTP2Protocol
 
   /// H2ConnectionError while handling a frame: GOAWAY and close, with a
   /// protocol-error log line.
-  connectionFailed: e :: H2ConnectionError -> Tuple(Binary, List(Integer), Boolean, HTTP2Protocol) =>
+  connectionFailed: e :: H2ConnectionError -> StepResult =>
     code := self connCode: e
     BuccaneerLogger
       maybeLogProtocolError: e

@@ -106,14 +106,7 @@ typed TestCase subclass: ExchangeStateSpikeTest
     early := ((rows drop: 10) take: 1000) collect: [:r | (r at: 3) at: 2]
     late := (rows drop: rows size - 1000) collect: [:r | (r at: 3) at: 2]
     first := rows at: 1
-    report := "exchange_state requests={self requests} us_per_request={elapsed
-      div: self requests} pdict_sizes={sizes asList printString} heap_words_all={heaps asList printString} heap_words_early_max={(early
-      inject: 0
-      into: [:a :b |
-        a max: b
-      ])} heap_words_late_max={(late
-      inject: 0
-      into: [:a :b | a max: b])} pdict_keys={(first at: 5) printString}"
+    report := "exchange_state requests={self requests} us_per_request={elapsed div: self requests} pdict_sizes={sizes asList printString} heap_words_all={heaps asList printString} heap_words_early_max={(early inject: 0 into: [:a :b | a max: b])} heap_words_late_max={(late inject: 0 into: [:a :b | a max: b])} pdict_keys={(first at: 5) printString}"
     File mkdirAll: "_build/spikes"
     File writeAll: "_build/spikes/exchange_state.txt" contents: report
     self assert: (late asSet asList allSatisfy: [:h | early includes: h])
@@ -154,8 +147,7 @@ typed TestCase subclass: ExchangeStateSpikeTest
     n timesRepeat: [req method]
     plain := self micros - started3
     Erlang erlang erase: ex key
-    report := "exchange_cost calls={n} handle_read_ns={handle * 1000
-      div: n} load_store_ns={roundTrip * 1000 div: n} plain_value_read_ns={plain * 1000 div: n}"
+    report := "exchange_cost calls={n} handle_read_ns={handle * 1000 div: n} load_store_ns={roundTrip * 1000 div: n} plain_value_read_ns={plain * 1000 div: n}"
     File mkdirAll: "_build/spikes"
     File writeAll: "_build/spikes/exchange_cost.txt" contents: report
     self assert: (handle * 1000 div: n) < 1000000

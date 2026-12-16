@@ -73,9 +73,7 @@ typed TestCase subclass: ParseCostSpikeTest
     started2 := self micros
     self rounds timesRepeat: [Erlang erlang decode_packet: #http_bin with: bytes with: #()]
     ffi := self micros - started2
-    report := "http1_parse rounds={self rounds} parse_ns_per_request={parse * 1000
-      div: self rounds} decode_packet_ffi_ns_per_call={ffi * 1000
-      div: self rounds} headers=7 bytes={(Erlang erlang byte_size: bytes)}"
+    report := "http1_parse rounds={self rounds} parse_ns_per_request={parse * 1000 div: self rounds} decode_packet_ffi_ns_per_call={ffi * 1000 div: self rounds} headers=7 bytes={(Erlang erlang byte_size: bytes)}"
     File mkdirAll: "_build/spikes"
     File writeAll: "_build/spikes/http1_parse.txt" contents: report
     // Loose sanity bound only: a millisecond per parse.

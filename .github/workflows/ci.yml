@@ -8,7 +8,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # Nightly: Autobahn against the current edge compiler, whatever changed.
+  # Nightly: Autobahn against the current nightly compiler, whatever changed.
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
@@ -64,9 +64,9 @@ jobs:
           elixir-version: "1.20.1"
 
       - name: Install Beamtalk
-        # edge tracks beamtalk main per merge; buccaneer and catalina depend on unreleased stdlib work (BT-3957)
+        # nightly: beamtalk main once its full platform suite passes, the same build on every platform
         run: |
-          curl -fsSL https://beamtalk.dev/install.sh | sudo sh -s -- --edge --prefix /usr/local
+          curl -fsSL https://beamtalk.dev/install.sh | sudo sh -s -- --nightly --prefix /usr/local
           beamtalk --version
 
       - name: Install just
@@ -108,7 +108,7 @@ jobs:
 
   # BT-6151: the build and tests on Windows (beamtalk-uat's J9 canary runs
   # them there). Same Erlang install as `ci`, and the nightly Beamtalk
-  # channel because edge is not built for Windows; the recipes it
+  # channel, as on Linux; the recipes it
   # runs are `just build` and `just test`, called directly so they do not
   # depend on just's shell on Windows. The Linux-only extras (spikes,
   # bench, docker suites) stay in `ci`.
@@ -126,8 +126,6 @@ jobs:
           otp-version: "28.5"
 
       - name: Install Beamtalk
-        # The edge channel is not built for windows-x86_64 (the installer
-        # says so); nightly is the closest channel that is.
         run: |
           curl -fsSL https://beamtalk.dev/install.sh | sh -s -- --nightly --prefix "$HOME/.beamtalk"
           echo "$HOME/.beamtalk/bin" >> "$GITHUB_PATH"
@@ -160,7 +158,7 @@ jobs:
 
       - name: Install Beamtalk
         run: |
-          curl -fsSL https://beamtalk.dev/install.sh | sudo sh -s -- --edge --prefix /usr/local
+          curl -fsSL https://beamtalk.dev/install.sh | sudo sh -s -- --nightly --prefix /usr/local
           beamtalk --version
 
       - name: Install just
@@ -199,7 +197,7 @@ jobs:
 
       - name: Install Beamtalk
         run: |
-          curl -fsSL https://beamtalk.dev/install.sh | sudo sh -s -- --edge --prefix /usr/local
+          curl -fsSL https://beamtalk.dev/install.sh | sudo sh -s -- --nightly --prefix /usr/local
           beamtalk --version
 
       - name: Install just
@@ -280,7 +278,7 @@ jobs:
 
       - name: Install Beamtalk
         run: |
-          curl -fsSL https://beamtalk.dev/install.sh | sudo sh -s -- --edge --prefix /usr/local
+          curl -fsSL https://beamtalk.dev/install.sh | sudo sh -s -- --nightly --prefix /usr/local
           beamtalk --version
 
       - name: Install just
@@ -327,7 +325,7 @@ jobs:
 
       - name: Install Beamtalk
         run: |
-          curl -fsSL https://beamtalk.dev/install.sh | sudo sh -s -- --edge --prefix /usr/local
+          curl -fsSL https://beamtalk.dev/install.sh | sudo sh -s -- --nightly --prefix /usr/local
           beamtalk --version
 
       - name: Install just

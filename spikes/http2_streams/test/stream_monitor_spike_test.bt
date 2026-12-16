@@ -104,10 +104,7 @@ typed TestCase subclass: StreamMonitorSpikeTest
     self assert: (self waitUntil: [c downs =:= (3 * n + 100)])
     self assert: c ping equals: #pong
     c stop
-    report := "stream_monitor streams={n} spawn_cast_us={(best
-      at: #none) / n} spawn_link_cast_us={(best
-      at: #link) / n} spawn_monitor_cast_us={(best
-      at: #monitor) / n} queued_down_handling_us={drain / n}"
+    report := "stream_monitor streams={n} spawn_cast_us={(best at: #none) / n} spawn_link_cast_us={(best at: #link) / n} spawn_monitor_cast_us={(best at: #monitor) / n} queued_down_handling_us={drain / n}"
     File mkdirAll: "_build/spikes"
     File writeAll: "_build/spikes/stream_monitor.txt" contents: report
     self assert: (best at: #monitor) > 0

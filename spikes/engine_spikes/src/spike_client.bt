@@ -30,8 +30,7 @@ sealed typed Object subclass: SpikeClient
   /// A POST with a content-length body.
   class post: target :: String headers: extra :: String body: body :: Binary -> Binary =>
     nl := SpikeParser crlf
-    "POST {target} HTTP/1.1{nl}host: localhost{nl}content-length: {(Erlang erlang
-      byte_size: body)}{nl}{extra}{nl}"
+    "POST {target} HTTP/1.1{nl}host: localhost{nl}content-length: {(Erlang erlang byte_size: body)}{nl}{extra}{nl}"
       concat: body
 
   /// Read one response. Answers `{status, headers, body, rest}`, or

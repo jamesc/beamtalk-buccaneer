@@ -20,18 +20,10 @@ TestCase subclass: TlsTest
     client := self connect: port
     (Erlang ssl) send: client with: req
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not]
-      whileTrue: [
-        head := head
-          concat: (((Erlang ssl)
-            recv: client
-            with: 1
-            with: 2000) unwrap)
-      ]
-    body := (((Erlang ssl)
-      recv: client
-      with: n
-      with: 2000) unwrap) asStringUnchecked
+    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
+      head := head concat: (((Erlang ssl) recv: client with: 1 with: 2000) unwrap)
+    ]
+    body := (((Erlang ssl) recv: client with: n with: 2000) unwrap) asStringUnchecked
     (Erlang ssl) close: client
     {head asStringUnchecked, body}
 
@@ -43,29 +35,22 @@ TestCase subclass: TlsTest
         #certfile => self certfile,
         #keyfile => self keyfile,
         #handler => [:ex |
-          ex
-            sendResp: 200
-            headers: #()
-            body: (ex scheme printString ++ "|" ++ ex path)
+          ex sendResp: 200 headers: #() body: (ex scheme printString ++ "|" ++ ex path)
         ]
       }) unwrap
     port := (srv listenerInfo unwrap) at: 2
-    {head, body} := self
-      scenario: port
-      request: "GET /tls HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 11
+    {head, body} := self scenario: port request: "GET /tls HTTP/1.1\r\nhost: x\r\n\r\n" body: 11
     self assert: (head startsWith: "HTTP/1.1 200 OK\r\n")
     self assert: body equals: "#https|/tls"
     self assert: (srv stop: 5000) isOk
 
   testHttpsWithoutKeyMaterialIsError =>
     started := Buccaneer
-      start: #{#port => 0, #scheme => #https, #handler => [:ex |
-          ex
-            sendResp: 200
-            headers: #()
-            body: "hi"
-        ]}
+      start: #{
+        #port => 0,
+        #scheme => #https,
+        #handler => [:ex | ex sendResp: 200 headers: #() body: "hi"]
+      }
     self assert: started isError
 
   testHttpsSendfile =>
@@ -76,30 +61,17 @@ TestCase subclass: TlsTest
         #certfile => self certfile,
         #keyfile => self keyfile,
         #handler => [:ex |
-          ex
-            sendFile: 200
-            headers: #()
-            path: "test/fixtures/sendfile"
-            offset: 0
-            length: #all
+          ex sendFile: 200 headers: #() path: "test/fixtures/sendfile" offset: 0 length: #all
         ]
       }) unwrap
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang ssl) send: client with: "GET /send_full_file HTTP/1.1\r\nhost: x\r\n\r\n"
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not]
-      whileTrue: [
-        head := head
-          concat: (((Erlang ssl)
-            recv: client
-            with: 1
-            with: 2000) unwrap)
-      ]
-    body := (((Erlang ssl)
-      recv: client
-      with: 6
-      with: 2000) unwrap) asStringUnchecked
+    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
+      head := head concat: (((Erlang ssl) recv: client with: 1 with: 2000) unwrap)
+    ]
+    body := (((Erlang ssl) recv: client with: 6 with: 2000) unwrap) asStringUnchecked
     self assert: ((head asStringUnchecked) includesSubstring: "content-length: 6")
     self assert: body equals: "ABCDEF"
     (Erlang ssl) close: client
@@ -121,24 +93,13 @@ TestCase subclass: TlsTest
     client := self connect: port
     (Erlang ssl) send: client with: "GET /chunked HTTP/1.1\r\nhost: x\r\n\r\n"
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not]
-      whileTrue: [
-        head := head
-          concat: (((Erlang ssl)
-            recv: client
-            with: 1
-            with: 2000) unwrap)
-      ]
+    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
+      head := head concat: (((Erlang ssl) recv: client with: 1 with: 2000) unwrap)
+    ]
     self assert: ((head asStringUnchecked) includesSubstring: "transfer-encoding: chunked")
-    frame := (((Erlang ssl)
-      recv: client
-      with: 7
-      with: 2000) unwrap) asStringUnchecked
+    frame := (((Erlang ssl) recv: client with: 7 with: 2000) unwrap) asStringUnchecked
     self assert: frame equals: "2\r\nOK\r\n"
-    tail := (((Erlang ssl)
-      recv: client
-      with: 5
-      with: 2000) unwrap) asStringUnchecked
+    tail := (((Erlang ssl) recv: client with: 5 with: 2000) unwrap) asStringUnchecked
     self assert: tail equals: "0\r\n\r\n"
     (Erlang ssl) close: client
     self assert: (srv stop: 5000) isOk

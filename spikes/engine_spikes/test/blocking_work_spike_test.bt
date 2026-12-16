@@ -15,28 +15,22 @@ typed TestCase subclass: BlockingWorkSpikeTest
 
   testBodyReadWithBlockingRecvOnAPassiveSocket -> Nil =>
     probe := SpikeProbe spawn
-    {srv, port} := SpikeServer serve: [:ex |
-      self echoBodyAndMode: ex
-    ] probe: probe
+    {srv, port} := SpikeServer serve: [:ex | self echoBodyAndMode: ex] probe: probe
     sock := SpikeClient connect: port
     body := "0123456789" concat: (Erlang binary copy: "abcdefghij" with: 999)
-    whole := SpikeClient
-      post: "/upload"
-      headers: ""
-      body: body
+    whole := SpikeClient post: "/upload" headers: "" body: body
     // The head and the first 100 bytes first, then the rest in four parts
     // with pauses, so the handler must recv while it runs.
     headLength := (Erlang erlang byte_size: whole) - (Erlang erlang byte_size: body) + 100
     SpikeClient send: sock data: (whole part: 0 size: headLength)
     offset := headLength
-    [offset < (Erlang erlang byte_size: whole)]
-      whileTrue: [
-        Timer sleep: 20
-        left := (Erlang erlang byte_size: whole) - offset
-        n := left > 2500 ifTrue: [2500] ifFalse: [left]
-        SpikeClient send: sock data: (whole part: offset size: n)
-        offset := offset + n
-      ]
+    [offset < (Erlang erlang byte_size: whole)] whileTrue: [
+      Timer sleep: 20
+      left := (Erlang erlang byte_size: whole) - offset
+      n := left > 2500 ifTrue: [2500] ifFalse: [left]
+      SpikeClient send: sock data: (whole part: offset size: n)
+      offset := offset + n
+    ]
     {status, _h, reply, _rest} := SpikeClient read: sock buffer: ""
     SpikeClient close: sock
     rows := probe rows
@@ -51,25 +45,17 @@ typed TestCase subclass: BlockingWorkSpikeTest
     received := ex readBody unwrap
     mode := (ex socket ifNil: [nil] ifNotNil: [:s | s getopts: #(#active)])
     active := mode match: [
-      r :: Result -> ((r value includes: {#active, false}) ifTrue: [
-        "passive"
-      ] ifFalse: ["active"]);
+      r :: Result -> ((r value includes: {#active, false}) ifTrue: ["passive"] ifFalse: ["active"]);
       _ -> "none"
     ]
-    ex
-      sendResp: 200
-      headers: #()
-      body: "{(Erlang erlang byte_size: received)} {active}"
+    ex sendResp: 200 headers: #() body: "{(Erlang erlang byte_size: received)} {active}"
 
   testHandlerCallsAnActor -> Nil =>
     counter := SpikeCounter spawn
     {srv, port} := SpikeServer
       serve: [:ex |
         n := counter increment
-        ex
-          sendResp: 200
-          headers: #()
-          body: "{n}"
+        ex sendResp: 200 headers: #() body: "{n}"
       ]
       probe: nil
     sock := SpikeClient connect: port
@@ -92,16 +78,13 @@ typed TestCase subclass: BlockingWorkSpikeTest
 
   testPipelinedRequestsServedWithoutRearming -> Nil =>
     probe := SpikeProbe spawn
-    {srv, port} := SpikeServer
-      serve: [:ex |
-        ex
-          sendResp: 200
-          headers: #()
-          body: ex target
-      ]
-      probe: probe
+    {
+      srv,
+      port
+    } := SpikeServer serve: [:ex | ex sendResp: 200 headers: #() body: ex target] probe: probe
     sock := SpikeClient connect: port
-    three := ((SpikeClient get: "/a" headers: "") concat: (SpikeClient get: "/b" headers: "")) concat: (SpikeClient get: "/c" headers: "")
+    three := ((SpikeClient get: "/a" headers: "") concat: (SpikeClient get: "/b" headers: ""))
+      concat: (SpikeClient get: "/c" headers: "")
     SpikeClient send: sock data: three
     {_s1, _h1, a, r1} := SpikeClient read: sock buffer: ""
     {_s2, _h2, b, r2} := SpikeClient read: sock buffer: r1
@@ -109,6 +92,8 @@ typed TestCase subclass: BlockingWorkSpikeTest
     SpikeClient close: sock
     rows := probe rows
     SpikeServer stop: srv
-    self assert: {a asStringUnchecked, b asStringUnchecked, c asStringUnchecked} equals: {"/a", "/b", "/c"}
+    self
+      assert: {a asStringUnchecked, b asStringUnchecked, c asStringUnchecked}
+      equals: {"/a", "/b", "/c"}
     // All three in the first handleData: call.
     self assert: (rows collect: [:r | r at: 6]) equals: #(1, 1, 1)

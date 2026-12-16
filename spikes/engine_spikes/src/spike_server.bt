@@ -8,11 +8,8 @@ sealed typed Object subclass: SpikeServer
 
   /// Answers `{server, port}`.
   class start: handlerOptions :: Dictionary -> Tuple =>
-    srv := (Catalina start: #{
-      #port => 0,
-      #handler => SpikeHandler,
-      #handlerOptions => handlerOptions
-    }) unwrap
+    srv := (Catalina
+      start: #{#port => 0, #handler => SpikeHandler, #handlerOptions => handlerOptions}) unwrap
     {_ip, port} := srv listenerInfo unwrap
     {srv, port}
 

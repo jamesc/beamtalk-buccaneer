@@ -17,9 +17,7 @@ TestCase subclass: H2SpecTest
         #scheme => #https,
         #certfile => "test/fixtures/cert.pem",
         #keyfile => "test/fixtures/key.pem",
-        #catalina => #{
-          #transportOptions => #({#alpn_preferred_protocols, #("h2")})
-        },
+        #catalina => #{#transportOptions => #({#alpn_preferred_protocols, #("h2")})},
         // Read the request body before answering (BT-4825). A handler
         // that answers first can finish the response before the client's
         // frames are read, so the server resets the stream with
@@ -30,17 +28,14 @@ TestCase subclass: H2SpecTest
         // The result is ignored: a protocol error ends the read early.
         #handler => [:ex |
           ex readAll: 8000000
-          ex
-            sendResp: 200
-            headers: #()
-            body: "OK"
+          ex sendResp: 200 headers: #() body: "OK"
         ]
       }) unwrap
     port := (srv listenerInfo unwrap) at: 2
     backend := self backend
-    out := backend =:= #docker ifTrue: [
-      (Erlang os) cmd: (self dockerCmd: port)
-    ] ifFalse: [(Erlang os) cmd: (self localCmd: port)]
+    out := backend =:= #docker
+      ifTrue: [(Erlang os) cmd: (self dockerCmd: port)]
+      ifFalse: [(Erlang os) cmd: (self localCmd: port)]
     self assert: (srv stop: 5000) isOk
     // On failure the message carries h2spec's whole report, so CI shows
     // which cases failed.
@@ -67,12 +62,14 @@ TestCase subclass: H2SpecTest
   /// Pick the h2spec backend: a local binary when present, else the
   /// summerwind/h2spec docker image. Fail fast naming both options.
   backend -> Symbol =>
-    binFound := (((Erlang os) cmd: "command -v h2spec; echo EXIT:$?") asString includesSubstring: "EXIT:0")
-    dockerFound := (((Erlang os) cmd: "command -v docker; echo EXIT:$?") asString includesSubstring: "EXIT:0")
-    (binFound or: [dockerFound])
-      ifFalse: [
-        self fail: "h2spec needs docker or an h2spec binary (go install github.com/summerwind/h2spec) with H2SPEC=1"
-      ]
+    binFound := (((Erlang os) cmd: "command -v h2spec; echo EXIT:$?") asString
+      includesSubstring: "EXIT:0")
+    dockerFound := (((Erlang os) cmd: "command -v docker; echo EXIT:$?") asString
+      includesSubstring: "EXIT:0")
+    (binFound or: [dockerFound]) ifFalse: [
+      self
+        fail: "h2spec needs docker or an h2spec binary (go install github.com/summerwind/h2spec) with H2SPEC=1"
+    ]
     binFound ifTrue: [^#binary]
     #docker
 

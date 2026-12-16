@@ -15,11 +15,10 @@ typed TestCase subclass: StreamMonitorSpikeTest
   waitUntil: done :: Block(Boolean) -> Boolean =>
     deadline := (Erlang erlang monotonic_time: #millisecond) + 3000
     ok := done value
-    [ok not and: [(Erlang erlang monotonic_time: #millisecond) < deadline]]
-      whileTrue: [
-        Timer sleep: 2
-        ok := done value
-      ]
+    [ok not and: [(Erlang erlang monotonic_time: #millisecond) < deadline]] whileTrue: [
+      Timer sleep: 2
+      ok := done value
+    ]
     ok
 
   micros -> Integer => Erlang erlang monotonic_time: #microsecond
@@ -67,7 +66,9 @@ typed TestCase subclass: StreamMonitorSpikeTest
     self assert: s isAlive
     answer := s callConn
     File mkdirAll: "_build/spikes"
-    File writeAll: "_build/spikes/stream_monitor_dead_conn.txt" contents: "stream_monitor dead connection: the stream's next call answers {answer printString}"
+    File
+      writeAll: "_build/spikes/stream_monitor_dead_conn.txt"
+      contents: "stream_monitor dead connection: the stream's next call answers {answer printString}"
     self
       assert: (answer match: [
         {#error, kind, _m} -> kind =:= #actor_dead;
@@ -85,31 +86,28 @@ typed TestCase subclass: StreamMonitorSpikeTest
     c spawn: 100 mode: #monitor
     best := #{#none => 0, #link => 0, #monitor => 0}
     drain := 0
-    3
-      timesRepeat: [
-        #(#none, #link, #monitor)
-          do: [:mode |
-            before := c downs
-            took := c spawn: n mode: mode
-            // A sync call queues behind the DOWNs already in the mailbox, so
-            // this measures handling them.
-            t0 := self micros
-            c downs
-            handled := self micros - t0
-            self assert: (self waitUntil: [c downs >= before])
-            old := best at: mode
-            (old =:= 0 or: [
-              took < old
-            ]) ifTrue: [best := best at: mode put: took]
-            (mode =:= #monitor and: [
-              drain =:= 0 or: [handled < drain]
-            ]) ifTrue: [drain := handled]
-          ]
+    3 timesRepeat: [
+      #(#none, #link, #monitor) do: [:mode |
+        before := c downs
+        took := c spawn: n mode: mode
+        // A sync call queues behind the DOWNs already in the mailbox, so
+        // this measures handling them.
+        t0 := self micros
+        c downs
+        handled := self micros - t0
+        self assert: (self waitUntil: [c downs >= before])
+        old := best at: mode
+        (old =:= 0 or: [took < old]) ifTrue: [best := best at: mode put: took]
+        (mode =:= #monitor and: [drain =:= 0 or: [handled < drain]]) ifTrue: [drain := handled]
       ]
+    ]
     self assert: (self waitUntil: [c downs =:= (3 * n + 100)])
     self assert: c ping equals: #pong
     c stop
-    report := "stream_monitor streams={n} spawn_cast_us={(best at: #none) / n} spawn_link_cast_us={(best at: #link) / n} spawn_monitor_cast_us={(best at: #monitor) / n} queued_down_handling_us={drain / n}"
+    report := "stream_monitor streams={n} spawn_cast_us={(best
+      at: #none) / n} spawn_link_cast_us={(best
+      at: #link) / n} spawn_monitor_cast_us={(best
+      at: #monitor) / n} queued_down_handling_us={drain / n}"
     File mkdirAll: "_build/spikes"
     File writeAll: "_build/spikes/stream_monitor.txt" contents: report
     self assert: (best at: #monitor) > 0

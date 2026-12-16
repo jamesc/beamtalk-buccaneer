@@ -51,12 +51,7 @@ TestCase subclass: ReadBufferTest
   serve: catalina =>
     (Buccaneer
       start: (self config: catalina)
-      handler: [:ex |
-        ex
-          sendResp: 200
-          headers: #()
-          body: "ok"
-      ]) unwrap
+      handler: [:ex | ex sendResp: 200 headers: #() body: "ok"]) unwrap
 
   portOf: srv => (srv listenerInfo unwrap) at: 2
 
@@ -145,10 +140,7 @@ TestCase subclass: ReadBufferTest
         #keyfile => "test/fixtures/key.pem",
         #handler => [:ex |
           ex readAll: 1000000
-          ex
-            sendResp: 200
-            headers: #()
-            body: "ok"
+          ex sendResp: 200 headers: #() body: "ok"
         ]
       }) unwrap
 
@@ -161,18 +153,10 @@ TestCase subclass: ReadBufferTest
   tlsRoundTrip: client request: req =>
     (Erlang ssl) send: client with: req
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not]
-      whileTrue: [
-        head := head
-          concat: (((Erlang ssl)
-            recv: client
-            with: 1
-            with: 2000) unwrap)
-      ]
-    ((Erlang ssl)
-      recv: client
-      with: 2
-      with: 2000) unwrap
+    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
+      head := head concat: (((Erlang ssl) recv: client with: 1 with: 2000) unwrap)
+    ]
+    ((Erlang ssl) recv: client with: 2 with: 2000) unwrap
 
   testTlsConnectionStartsSmall =>
     srv := self tlsServe
@@ -210,7 +194,9 @@ TestCase subclass: ReadBufferTest
     update := Binary fromBytes: #(0, 0, 4, 8, 0, 0, 0, 0, 0, 0, 0, 0, 1)
     burst := (Erlang binary) copy: update with: 600
     H2Client send: sock bytes: burst
-    ping := H2Frame serialize: (H2Ping new withPayload: (Binary fromBytes: #(1, 2, 3, 4, 5, 6, 7, 8))) maxFrameSize: 16384
+    ping := H2Frame
+      serialize: (H2Ping new withPayload: (Binary fromBytes: #(1, 2, 3, 4, 5, 6, 7, 8)))
+      maxFrameSize: 16384
     H2Client send: sock bytes: ping
     H2Client recvFrame: sock
     self assert: (ServerSocket bufferOf: sock) > 512
@@ -218,11 +204,11 @@ TestCase subclass: ReadBufferTest
     self assert: (srv stop: 5000) isOk
 
   testWebSocketReadsGrowTheBuffer =>
-    srv := (Buccaneer start: #{
-      #port => 0
-    } handler: [:ex |
-      ex upgradeToWebSocket: (TestSock new withInAnswer: #echo) options: #{}
-    ]) unwrap
+    srv := (Buccaneer
+      start: #{#port => 0}
+      handler: [:ex |
+        ex upgradeToWebSocket: (TestSock new withInAnswer: #echo) options: #{}
+      ]) unwrap
     client := WebSocketClient connect: (self portOf: srv)
     WebSocketClient handshake: client
     payload := (Erlang binary) copy: "w" with: 20000

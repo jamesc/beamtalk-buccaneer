@@ -26,23 +26,20 @@ TestCase subclass: BuccaneerConfigTest
   handlerBlock => [:ex | nil]
 
   testDocumentedExample =>
-    config := BuccaneerConfig from: #{
-      #handler => [:ex | nil],
-      #port => 4001,
-      #http1 => #{#maxRequests => 100}
-    }
+    config := BuccaneerConfig
+      from: #{#handler => [:ex | nil], #port => 4001, #http1 => #{#maxRequests => 100}}
     self assert: config port equals: 4001
     self assert: (config http1 at: #maxRequests) equals: 100
 
   testRequiresHandler =>
-    self assertRaises: [
-      BuccaneerConfig from: Dictionary new
-    ] message: "A value is required for #handler"
+    self
+      assertRaises: [BuccaneerConfig from: Dictionary new]
+      message: "A value is required for #handler"
 
   testRejectsBadHandler =>
-    self assertRaises: [
-      BuccaneerConfig from: #{#handler => 42}
-    ] message: "Invalid value for #handler"
+    self
+      assertRaises: [BuccaneerConfig from: #{#handler => 42}]
+      message: "Invalid value for #handler"
 
   testAcceptsBlockAndValueHandlers =>
     config := BuccaneerConfig from: #{#handler => self handlerBlock}
@@ -52,26 +49,21 @@ TestCase subclass: BuccaneerConfigTest
 
   testRejectsActorHandler =>
     actor := OtherProcess spawn
-    self assertRaises: [
-      BuccaneerConfig from: #{#handler => actor}
-    ] message: "Invalid value for #handler: must not be an Actor"
+    self
+      assertRaises: [BuccaneerConfig from: #{#handler => actor}]
+      message: "Invalid value for #handler: must not be an Actor"
     actor stop
 
   testRejectsBadLoggingOptions =>
     self
       assertRaises: [
-        BuccaneerConfig from: #{
-          #handler => self handlerBlock,
-          #http => #{#logProtocolErrors => #always}
-        }
+        BuccaneerConfig
+          from: #{#handler => self handlerBlock, #http => #{#logProtocolErrors => #always}}
       ]
       message: "Invalid value for #logProtocolErrors"
     self
       assertRaises: [
-        BuccaneerConfig from: #{
-          #handler => self handlerBlock,
-          #http => #{#logClientClosures => 42}
-        }
+        BuccaneerConfig from: #{#handler => self handlerBlock, #http => #{#logClientClosures => 42}}
       ]
       message: "Invalid value for #logClientClosures"
     self
@@ -85,17 +77,17 @@ TestCase subclass: BuccaneerConfigTest
       message: "Invalid value for #logExceptionsWithStatusCodes"
 
   testRejectsBadCompressionOptions =>
-    #(#{
-      #compress => #yes
-    }, #{
-      #responseEncodings => "gzip"
-    }, #{
-      #responseEncodings => #(#gzip)
-    }, #{#deflateOptions => #(#level)}, #{#zstdOptions => 3})
+    #(
+      #{#compress => #yes},
+      #{#responseEncodings => "gzip"},
+      #{#responseEncodings => #(#gzip)},
+      #{#deflateOptions => #(#level)},
+      #{#zstdOptions => 3}
+    )
       do: [:http |
-        self assertRaises: [
-          BuccaneerConfig from: #{#handler => self handlerBlock, #http => http}
-        ] message: "Invalid value for #" ++ http keys first asString
+        self
+          assertRaises: [BuccaneerConfig from: #{#handler => self handlerBlock, #http => http}]
+          message: "Invalid value for #" ++ http keys first asString
       ]
 
   testAcceptsCompressionOptions =>
@@ -139,124 +131,88 @@ TestCase subclass: BuccaneerConfigTest
     self assert: (config catalina at: #port) equals: 4000
 
   testDisplayHandlerExplicit =>
-    config := BuccaneerConfig from: #{
-      #handler => self handlerBlock,
-      #displayHandler => #mine
-    }
+    config := BuccaneerConfig from: #{#handler => self handlerBlock, #displayHandler => #mine}
     self assert: config displayHandler equals: #mine
 
   testHttpsDefaultPort =>
-    config := BuccaneerConfig from: #{
-      #handler => self handlerBlock,
-      #scheme => #https
-    }
+    config := BuccaneerConfig from: #{#handler => self handlerBlock, #scheme => #https}
     self assert: config port equals: 4040
 
   testPortString =>
-    config := BuccaneerConfig from: #{
-      #handler => self handlerBlock,
-      #port => "4001"
-    }
+    config := BuccaneerConfig from: #{#handler => self handlerBlock, #port => "4001"}
     self assert: config port equals: 4001
 
   testBadPort =>
-    #("abc", "12x", "")
-      do: [:port |
-        self assertRaises: [
-          BuccaneerConfig from: #{#handler => self handlerBlock, #port => port}
-        ] message: "Invalid value for #port"
-      ]
+    #("abc", "12x", "") do: [:port |
+      self
+        assertRaises: [BuccaneerConfig from: #{#handler => self handlerBlock, #port => port}]
+        message: "Invalid value for #port"
+    ]
 
   testBadScheme =>
-    self assertRaises: [
-      BuccaneerConfig from: #{#handler => self handlerBlock, #scheme => #ftp}
-    ] message: "Invalid value for #scheme"
+    self
+      assertRaises: [BuccaneerConfig from: #{#handler => self handlerBlock, #scheme => #ftp}]
+      message: "Invalid value for #scheme"
 
   testUnknownTopKey =>
-    self assertRaisesMatching: [
-      BuccaneerConfig from: #{#handler => self handlerBlock, #bogus => 1}
-    ] message: "top level"
-    self assertRaisesMatching: [
-      BuccaneerConfig from: #{#handler => self handlerBlock, #bogus => 1}
-    ] message: "bogus"
+    self
+      assertRaisesMatching: [BuccaneerConfig from: #{#handler => self handlerBlock, #bogus => 1}]
+      message: "top level"
+    self
+      assertRaisesMatching: [BuccaneerConfig from: #{#handler => self handlerBlock, #bogus => 1}]
+      message: "bogus"
 
   testUnknownSectionKey =>
     self
       assertRaisesMatching: [
-        BuccaneerConfig from: #{
-          #handler => self handlerBlock,
-          #http1 => #{#bogus => 1}
-        }
+        BuccaneerConfig from: #{#handler => self handlerBlock, #http1 => #{#bogus => 1}}
       ]
       message: "http1"
     self
       assertRaisesMatching: [
-        BuccaneerConfig from: #{
-          #handler => self handlerBlock,
-          #http1 => #{#bogus => 1}
-        }
+        BuccaneerConfig from: #{#handler => self handlerBlock, #http1 => #{#bogus => 1}}
       ]
       message: "bogus"
 
   testUnknownCatalinaKey =>
     self
       assertRaisesMatching: [
-        BuccaneerConfig from: #{
-          #handler => self handlerBlock,
-          #catalina => #{#bogus => 1}
-        }
+        BuccaneerConfig from: #{#handler => self handlerBlock, #catalina => #{#bogus => 1}}
       ]
       message: "catalina"
     self
       assertRaisesMatching: [
-        BuccaneerConfig from: #{
-          #handler => self handlerBlock,
-          #catalina => #{#bogus => 1}
-        }
+        BuccaneerConfig from: #{#handler => self handlerBlock, #catalina => #{#bogus => 1}}
       ]
       message: "bogus"
 
   testNonDictSection =>
-    self assertRaises: [
-      BuccaneerConfig from: #{#handler => self handlerBlock, #http => #()}
-    ] message: "Invalid config for section: http"
+    self
+      assertRaises: [BuccaneerConfig from: #{#handler => self handlerBlock, #http => #()}]
+      message: "Invalid config for section: http"
 
   testInetFolding =>
-    config := BuccaneerConfig from: #{
-      #handler => self handlerBlock,
-      #inet => true
-    }
+    config := BuccaneerConfig from: #{#handler => self handlerBlock, #inet => true}
     trans :: Dictionary := config catalina at: #transportOptions
     self assert: (trans at: #inet) equals: true
 
   testBadInet =>
-    self assertRaises: [
-      BuccaneerConfig from: #{#handler => self handlerBlock, #inet => "yes"}
-    ] message: "Invalid value for #inet"
+    self
+      assertRaises: [BuccaneerConfig from: #{#handler => self handlerBlock, #inet => "yes"}]
+      message: "Invalid value for #inet"
 
   testIpFolding =>
-    config := BuccaneerConfig from: #{
-      #handler => self handlerBlock,
-      #ip => #loopback
-    }
+    config := BuccaneerConfig from: #{#handler => self handlerBlock, #ip => #loopback}
     trans :: Dictionary := config catalina at: #transportOptions
     self assert: (trans at: #ip) equals: #loopback
 
   testHttpsConveniences =>
     config := BuccaneerConfig
-      from: #{
-        #handler => self handlerBlock,
-        #scheme => #https,
-        #keyfile => "k",
-        #certfile => "c"
-      }
+      from: #{#handler => self handlerBlock, #scheme => #https, #keyfile => "k", #certfile => "c"}
     trans :: Dictionary := config catalina at: #transportOptions
     self assert: (trans at: #keyfile) equals: "k"
     self assert: (trans at: #certfile) equals: "c"
-    plain := BuccaneerConfig from: #{
-      #handler => self handlerBlock,
-      #keyfile => "k"
-    }
+    plain := BuccaneerConfig from: #{#handler => self handlerBlock, #keyfile => "k"}
     plainTrans :: Dictionary := plain catalina at: #transportOptions
     self assert: plainTrans keys equals: #(#buffer)
 
@@ -267,19 +223,14 @@ TestCase subclass: BuccaneerConfigTest
     self assert: config dynamicBuffer
 
   testListenBufferJoinsFoldedOptions =>
-    config := BuccaneerConfig from: #{
-      #handler => self handlerBlock,
-      #inet => true
-    }
+    config := BuccaneerConfig from: #{#handler => self handlerBlock, #inet => true}
     trans :: Dictionary := config catalina at: #transportOptions
     self assert: (trans at: #buffer) equals: 512
     self assert: (trans at: #inet) equals: true
 
   testListenBufferJoinsListOptions =>
-    config := BuccaneerConfig from: #{
-      #handler => self handlerBlock,
-      #catalina => #{#transportOptions => #(#inet6)}
-    }
+    config := BuccaneerConfig
+      from: #{#handler => self handlerBlock, #catalina => #{#transportOptions => #(#inet6)}}
     trans :: List := config catalina at: #transportOptions
     self assert: (trans includes: {#buffer, 512})
     self assert: (trans includes: #inet6)
@@ -306,11 +257,8 @@ TestCase subclass: BuccaneerConfigTest
     self deny: config dynamicBuffer
 
   testPortPutNew =>
-    config := BuccaneerConfig from: #{
-      #handler => self handlerBlock,
-      #port => 4000,
-      #catalina => #{#port => 5000}
-    }
+    config := BuccaneerConfig
+      from: #{#handler => self handlerBlock, #port => 4000, #catalina => #{#port => 5000}}
     self assert: (config catalina at: #port) equals: 5000
     self assert: config port equals: 4000
 
@@ -366,17 +314,14 @@ TestCase subclass: BuccaneerConfigTest
     self
       assertRaises: [
         BuccaneerConfig
-          from: #{
-            #handler => self handlerBlock,
-            #websocket => (Dictionary new at: key put: value)
-          }
+          from: #{#handler => self handlerBlock, #websocket => (Dictionary new at: key put: value)}
       ]
       message: ("Invalid value for #" ++ key asString)
 
   assertBadUpgrade: key :: Symbol value: value =>
-    self assertRaises: [
-      BuccaneerConfig checkUpgradeOptions: (Dictionary new at: key put: value)
-    ] message: ("Invalid value for #" ++ key asString)
+    self
+      assertRaises: [BuccaneerConfig checkUpgradeOptions: (Dictionary new at: key put: value)]
+      message: ("Invalid value for #" ++ key asString)
 
   /// BT-4349: #websocket values are type-checked at start.
   testRejectsMistypedWebSocketValues =>
@@ -439,10 +384,7 @@ TestCase subclass: BuccaneerConfigTest
           #defaultLocalSettings => #{},
           #logStreamErrors => #short
         },
-        #websocket => #{
-          #primitiveOpsModule => nil,
-          #logProtocolErrors => #verbose
-        },
+        #websocket => #{#primitiveOpsModule => nil, #logProtocolErrors => #verbose},
         #catalina => #{#numAcceptors => 10, #readTimeout => #infinity}
       }
     self assert: (config http1 at: #maxRequests) equals: 10
@@ -461,15 +403,12 @@ TestCase subclass: BuccaneerConfigTest
           #memLevel => 9,
           #strategy => #rle
         }) isNil
-    self assert: (BuccaneerConfig checkUpgradeOptions: #{
-      #timeout => nil,
-      #level => 0
-    }) isNil
+    self assert: (BuccaneerConfig checkUpgradeOptions: #{#timeout => nil, #level => 0}) isNil
 
   testRejectsUnknownUpgradeOption =>
-    self assertRaisesMatching: [
-      BuccaneerConfig checkUpgradeOptions: #{#maxFrameSize => 10}
-    ] message: "Unsupported key(s) in websocket upgrade config"
+    self
+      assertRaisesMatching: [BuccaneerConfig checkUpgradeOptions: #{#maxFrameSize => 10}]
+      message: "Unsupported key(s) in websocket upgrade config"
 
   testRejectsMistypedUpgradeOptions =>
     self assertBadUpgrade: #timeout value: -1

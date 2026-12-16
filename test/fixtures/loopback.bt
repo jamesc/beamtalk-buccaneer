@@ -13,7 +13,9 @@
 sealed Object subclass: Loopback
 
   class pairWithReadTimeout: ms :: Integer -> Tuple =>
-    listener := ((Erlang gen_tcp) listen: 0 with: #(#binary, {#packet, #raw}, {#active, false}, {#reuseaddr, true})) unwrap
+    listener := ((Erlang gen_tcp)
+      listen: 0
+      with: #(#binary, {#packet, #raw}, {#active, false}, {#reuseaddr, true})) unwrap
     port := ((Erlang inet) port: listener) unwrap
     client := ((Erlang gen_tcp)
       connect: {127, 0, 0, 1}
@@ -21,11 +23,7 @@ sealed Object subclass: Loopback
       with: #(#binary, {#packet, #raw}, {#active, false})) unwrap
     raw := ((Erlang gen_tcp) accept: listener with: 5000) unwrap
     config := (HandlerConfig new) withReadTimeout: ms
-    server := Socket
-      wrap: raw
-      peername: {{127, 0, 0, 1}, port}
-      handlerConfig: config
-      span: nil
+    server := Socket wrap: raw peername: {{127, 0, 0, 1}, port} handlerConfig: config span: nil
     {server, client, listener}
 
   class close: pair :: Tuple -> Nil =>
@@ -35,10 +33,7 @@ sealed Object subclass: Loopback
 
   /// Exactly n bytes from the raw client side.
   class clientRead: pair :: Tuple bytes: n :: Integer -> Binary =>
-    ((Erlang gen_tcp)
-      recv: (pair at: 2)
-      with: n
-      with: 2000) unwrap
+    ((Erlang gen_tcp) recv: (pair at: 2) with: n with: 2000) unwrap
 
   /// A response head plus `n` body bytes from the raw client side.
   class responseOf: pair :: Tuple body: n :: Integer -> String =>
@@ -47,17 +42,8 @@ sealed Object subclass: Loopback
   /// A response head plus `n` body bytes from a raw client socket.
   class responseOn: client :: Object body: n :: Integer -> String =>
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not]
-      whileTrue: [
-        head := head
-          concat: (((Erlang gen_tcp)
-            recv: client
-            with: 1
-            with: 2000) unwrap)
-      ]
+    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
+      head := head concat: (((Erlang gen_tcp) recv: client with: 1 with: 2000) unwrap)
+    ]
     n =:= 0 ifTrue: [^head asStringUnchecked]
-    (head
-      concat: (((Erlang gen_tcp)
-        recv: client
-        with: n
-        with: 2000) unwrap)) asStringUnchecked
+    (head concat: (((Erlang gen_tcp) recv: client with: n with: 2000) unwrap)) asStringUnchecked

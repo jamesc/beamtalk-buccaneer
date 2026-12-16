@@ -18,25 +18,26 @@ sealed Object subclass: ServerSocket
 
   /// The server socket's `buffer` option for a TCP client socket.
   class bufferOf: client =>
-    self bufferAt: ((Erlang inet) sockname: client) unwrap peer: ((Erlang inet) peername: client) unwrap
+    self
+      bufferAt: ((Erlang inet) sockname: client) unwrap
+      peer: ((Erlang inet) peername: client) unwrap
 
   /// The same for a TLS client socket.
   class bufferOfTls: client =>
-    self bufferAt: ((Erlang ssl) sockname: client) unwrap peer: ((Erlang ssl) peername: client) unwrap
+    self
+      bufferAt: ((Erlang ssl) sockname: client) unwrap
+      peer: ((Erlang ssl) peername: client) unwrap
 
   /// The `buffer` option of the inet port that is the other end of the
   /// connection `local` <-> `remote`: its peer is `local`, its own address
   /// `remote`.
   @expect type
   class bufferAt: local peer: remote =>
-    found := ((Erlang erlang) ports)
-      select: [:p |
-        (((Erlang inet) peername: p) =:= (Result ok: local)) and: [
-          ((Erlang inet) sockname: p) =:= (Result ok: remote)
-        ]
+    found := ((Erlang erlang) ports) select: [:p |
+      (((Erlang inet) peername: p) =:= (Result ok: local)) and: [
+        ((Erlang inet) sockname: p) =:= (Result ok: remote)
       ]
-    found isEmpty ifTrue: [
-      Error signal: "no server socket for the client address"
     ]
+    found isEmpty ifTrue: [Error signal: "no server socket for the client address"]
     options := ((Erlang inet) getopts: (found at: 1) with: #(#buffer)) unwrap
     (options at: 1) at: 2

@@ -43,11 +43,10 @@ typed Object subclass: Clock
   /// The updater: refresh the date every second while the table exists
   /// (it ends when the table is deleted, and the next miss starts a new one).
   class runUpdaterIn: table :: Symbol -> Nil =>
-    [Ets exists: table]
-      whileTrue: [
-        (Ets named: table) at: self cacheKey put: self computeDateHeader
-        Timer sleep: 1000
-      ]
+    [Ets exists: table] whileTrue: [
+      (Ets named: table) at: self cacheKey put: self computeDateHeader
+      Timer sleep: 1000
+    ]
     nil
 
   /// The cached date, or nil when the table or key is missing.
@@ -78,8 +77,7 @@ typed Object subclass: Clock
     "{dayName}, {day} {monthName} {year} {clock} GMT"
 
   /// Indexed by DateTime>>weekday: Monday = 1 through Sunday = 7.
-  class dayNames -> List(String) =>
-    #("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+  class dayNames -> List(String) => #("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
   class monthNames -> List(String) =>
     #("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")

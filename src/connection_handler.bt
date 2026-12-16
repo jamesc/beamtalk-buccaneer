@@ -15,26 +15,18 @@ typed Handler subclass: ConnectionHandler
       d :: Dictionary -> d;
       _ -> Error signal: "ConnectionHandler needs handlerOptions"
     ]
-    config := opts at: #config ifAbsent: [
-      Error signal: "ConnectionHandler needs #config in handlerOptions"
-    ]
-    handler := opts at: #handler ifAbsent: [
-      Error signal: "ConnectionHandler needs #handler in handlerOptions"
-    ]
+    config := opts
+      at: #config
+      ifAbsent: [Error signal: "ConnectionHandler needs #config in handlerOptions"]
+    handler := opts
+      at: #handler
+      ifAbsent: [Error signal: "ConnectionHandler needs #handler in handlerOptions"]
     config dynamicBuffer ifTrue: [ReadBuffer begin]
     decision := InitialHandler run: sock options: config
     decision match: [
       #close -> HandlerResult close: st;
-      {#http1, data} -> self
-        startHttp1: sock
-        config: config
-        handler: handler
-        data: data;
-      {#http2, data} -> self
-        h2Start: sock
-        config: config
-        handler: handler
-        data: data;
+      {#http1, data} -> self startHttp1: sock config: config handler: handler data: data;
+      {#http2, data} -> self h2Start: sock config: config handler: handler data: data;
       _ -> Error signal: "Unknown InitialHandler decision"
     ]
 
@@ -45,7 +37,10 @@ typed Handler subclass: ConnectionHandler
   /// the whole first request, and waiting for the socket's next message
   /// would cost a re-arm and a wakeup per connection. With nothing read
   /// yet (an idle client) the handler waits for data.
-  startHttp1: sock :: Socket config: config :: BuccaneerConfig handler: handler :: ExchangeHandlerLike data: data :: Binary -> HandlerResult =>
+  startHttp1: sock :: Socket
+    config: config :: BuccaneerConfig
+    handler: handler :: ExchangeHandlerLike
+    data: data :: Binary -> HandlerResult =>
     BuccaneerTelemetry noteRequestsTraced
     http1 := HTTP1Handler
       config: config
@@ -62,44 +57,33 @@ typed Handler subclass: ConnectionHandler
     st match: [
       h :: HTTP1Handler -> h serve: data socket: sock;
       p :: WebSocketProtocol -> p serve: data socket: sock;
-      proto :: HTTP2Protocol -> self
-        h2Serve: data
-        socket: sock
-        state: proto;
+      proto :: HTTP2Protocol -> self h2Serve: data socket: sock state: proto;
       _ -> HandlerResult close: st
     ]
 
   /// Start HTTP/2: send our SETTINGS preface, then serve from the
   /// protocol value, starting with any bytes the sniff read after the
   /// client preface.
-  h2Start: sock :: Socket config: config :: BuccaneerConfig handler: handler :: ExchangeHandlerLike data: data :: Binary -> HandlerResult =>
-    proto := HTTP2Protocol
-      begin: config
-      handler: handler
-      connData: (SocketHelpers connData: sock)
+  h2Start: sock :: Socket
+    config: config :: BuccaneerConfig
+    handler: handler :: ExchangeHandlerLike
+    data: data :: Binary -> HandlerResult =>
+    proto := HTTP2Protocol begin: config handler: handler connData: (SocketHelpers connData: sock)
     sock send: proto initialSettingsBytes
     data isEmpty ifTrue: [^HandlerResult continue: proto]
-    self
-      h2Serve: data
-      socket: sock
-      state: proto
+    self h2Serve: data socket: sock state: proto
 
   /// Feed socket bytes through the HTTP/2 protocol: socket-send the
   /// answer, spawn stream processes, close when told.
   h2Serve: data :: Binary socket: sock :: Socket state: proto :: HTTP2Protocol -> HandlerResult =>
-    result := [
-      proto serve: data
-    ] on: H2ConnectionError do: [:e :: H2ConnectionError |
-      proto connectionFailed: e
-    ]
+    result := [proto serve: data]
+      on: H2ConnectionError
+      do: [:e :: H2ConnectionError | proto connectionFailed: e]
     {bytes, spawns, close, proto2} := result
     // A read's answer goes out at the end of this call: no #h2Flush
     // self-message is needed for it (BT-4476).
     self h2Gather: bytes
-    proto3 := self
-      h2SpawnAll: spawns
-      proto: proto2
-      socket: sock
+    proto3 := self h2SpawnAll: spawns proto: proto2 socket: sock
     {outbox, clean} := proto3 takeOutbox
     self h2Deliver: outbox
     self h2Flush
@@ -127,11 +111,10 @@ typed Handler subclass: ConnectionHandler
     {outbox, clean} := proto2 takeOutbox
     self h2Deliver: outbox
     self.userState := clean
-    close
-      ifTrue: [
-        self h2Flush
-        ^self closeLocally
-      ]
+    close ifTrue: [
+      self h2Flush
+      ^self closeLocally
+    ]
     nil
 
   userInfo: msg :: Object protocol: p :: WebSocketProtocol -> Object =>
@@ -188,13 +171,12 @@ typed Handler subclass: ConnectionHandler
   /// Deliver outbox replies: #ok answers the parked caller, #error
   /// raises in it. Stale tokens (timed-out or dead callers) are no-ops.
   h2Deliver: outbox :: List(Tuple) -> Nil =>
-    outbox
-      do: [:entry :: Tuple |
-        tag := entry at: 1
-        tok := entry at: 2
-        val := entry at: 3
-        tag =:= #error ifTrue: [tok replyError: val] ifFalse: [tok reply: val]
-      ]
+    outbox do: [:entry :: Tuple |
+      tag := entry at: 1
+      tok := entry at: 2
+      val := entry at: 3
+      tag =:= #error ifTrue: [tok replyError: val] ifFalse: [tok reply: val]
+    ]
     nil
 
   /// Socket-send a protocol answer (empty answers send nothing). As in
@@ -217,9 +199,7 @@ typed Handler subclass: ConnectionHandler
         ProcessDictionary at: ConnectionHandler h2OutKey put: bytes
         self pid send: #h2Flush
       ]
-      ifFalse: [
-        ProcessDictionary at: ConnectionHandler h2OutKey put: #(pending, bytes)
-      ]
+      ifFalse: [ProcessDictionary at: ConnectionHandler h2OutKey put: #(pending, bytes)]
     nil
 
   /// Gather bytes like h2SendBytes:socket: but post no #h2Flush: the
@@ -228,11 +208,9 @@ typed Handler subclass: ConnectionHandler
   h2Gather: bytes :: Binary -> Nil =>
     bytes size =:= 0 ifTrue: [^nil]
     pending := ProcessDictionary at: ConnectionHandler h2OutKey
-    pending isNil ifTrue: [
-      ProcessDictionary at: ConnectionHandler h2OutKey put: bytes
-    ] ifFalse: [
-      ProcessDictionary at: ConnectionHandler h2OutKey put: #(pending, bytes)
-    ]
+    pending isNil
+      ifTrue: [ProcessDictionary at: ConnectionHandler h2OutKey put: bytes]
+      ifFalse: [ProcessDictionary at: ConnectionHandler h2OutKey put: #(pending, bytes)]
     nil
 
   /// Socket-send the gathered bytes (see h2SendBytes:socket:), ignoring
@@ -253,9 +231,7 @@ typed Handler subclass: ConnectionHandler
 
   /// Live streams answer their pid; anything else refuses stream I/O.
   h2CheckLive: sid :: Integer proto: proto :: HTTP2Protocol -> Nil =>
-    ((proto streamState: sid) isKindOf: Pid) ifFalse: [
-      TransportError signal: "stream reset"
-    ]
+    ((proto streamState: sid) isKindOf: Pid) ifFalse: [TransportError signal: "stream reset"]
     nil
 
   /// Read the request head: {headers, endStream}, or park the caller
@@ -292,22 +268,22 @@ typed Handler subclass: ConnectionHandler
   /// Park a data reader with the deferred reply.
   h2ParkData: sid :: Integer maxBytes: max :: Integer -> Nil =>
     tok := self deferReply
-    conn := self h2Protocol connection
-      withDataReader: sid
-      replyTo: tok
-      maxBytes: max
+    conn := self h2Protocol connection withDataReader: sid replyTo: tok maxBytes: max
     self.userState := (self h2Protocol withConnection: conn)
     nil
 
   /// Send the response head; answers #sent.
-  h2SendHeaders: sid :: Integer status: status :: Integer headers: headers :: List(Tuple) endStream: end :: Boolean -> Object =>
+  h2SendHeaders: sid :: Integer
+    status: status :: Integer
+    headers: headers :: List(Tuple)
+    endStream: end :: Boolean -> Object =>
     proto := self h2Protocol
     self h2CheckLive: sid proto: proto
-    {bytes, _ended, proto2} := proto
-      sendHeadersFor: sid
-      status: status
-      headers: headers
-      endStream: end
+    {
+      bytes,
+      _ended,
+      proto2
+    } := proto sendHeadersFor: sid status: status headers: headers endStream: end
     self h2Store: proto2
     self h2SendBytes: bytes socket: self socket
     #sent
@@ -317,29 +293,20 @@ typed Handler subclass: ConnectionHandler
   h2SendBlock: sid :: Integer block: hbf :: Binary endStream: end :: Boolean -> Object =>
     proto := self h2Protocol
     self h2CheckLive: sid proto: proto
-    {bytes, _ended, proto2} := proto
-      sendBlockFor: sid
-      block: hbf
-      endStream: end
+    {bytes, _ended, proto2} := proto sendBlockFor: sid block: hbf endStream: end
     self h2Store: proto2
     self h2SendBytes: bytes socket: self socket
     #sent
 
   /// Send response data; parks the caller when the windows are empty.
   h2SendData: sid :: Integer data: data :: Binary endStream: end :: Boolean -> Object =>
-    self
-      h2SendBinary: sid
-      data: data
-      endStream: end
+    self h2SendBinary: sid data: data endStream: end
 
   /// Send response data bytes (h2SendData's worker; HTTP2Stream sendfile: feeds it chunk by chunk).
   h2SendBinary: sid :: Integer data: data :: Binary endStream: end :: Boolean -> Object =>
     proto := self h2Protocol
     self h2CheckLive: sid proto: proto
-    {kind, payload, proto2} := proto
-      sendDataFor: sid
-      data: data
-      endStream: end
+    {kind, payload, proto2} := proto sendDataFor: sid data: data endStream: end
     self h2Store: proto2
     kind match: [
       #sent -> self h2Sent: payload;
@@ -351,14 +318,13 @@ typed Handler subclass: ConnectionHandler
   /// holds a #raw head until the body comes): one call and one socket
   /// send instead of two of each. Parks like h2SendBinary: when the
   /// windows are short.
-  h2SendResponse: sid :: Integer block: hbf :: Binary data: data :: Binary endStream: end :: Boolean -> Object =>
+  h2SendResponse: sid :: Integer
+    block: hbf :: Binary
+    data: data :: Binary
+    endStream: end :: Boolean -> Object =>
     proto := self h2Protocol
     self h2CheckLive: sid proto: proto
-    {kind, payload, proto2} := proto
-      sendResponseFor: sid
-      block: hbf
-      data: data
-      endStream: end
+    {kind, payload, proto2} := proto sendResponseFor: sid block: hbf data: data endStream: end
     self h2Store: proto2
     kind match: [
       #sent -> self h2Sent: payload;
@@ -382,33 +348,21 @@ typed Handler subclass: ConnectionHandler
     self
       h2Push: sid
       do: [:proto :: HTTP2Protocol |
-        proto
-          sendResponseFor: sid
-          block: hbf
-          data: data
-          endStream: true
+        proto sendResponseFor: sid block: hbf data: data endStream: true
       ]
 
   /// Push the final body bytes after an earlier head.
   h2PushData: sid :: Integer data: data :: Binary -> Nil =>
     self
       h2Push: sid
-      do: [:proto :: HTTP2Protocol |
-        proto
-          sendDataFor: sid
-          data: data
-          endStream: true
-      ]
+      do: [:proto :: HTTP2Protocol | proto sendDataFor: sid data: data endStream: true]
 
   /// Push a head that ends the response (no body).
   h2PushHeaders: sid :: Integer block: hbf :: Binary -> Nil =>
     self
       h2Push: sid
       do: [:proto :: HTTP2Protocol |
-        {bytes, _ended, next} := proto
-          sendBlockFor: sid
-          block: hbf
-          endStream: true
+        {bytes, _ended, next} := proto sendBlockFor: sid block: hbf endStream: true
         {#sent, bytes, next}
       ]
 
@@ -418,9 +372,7 @@ typed Handler subclass: ConnectionHandler
     proto := self h2Protocol
     ((proto streamState: sid) isKindOf: Pid) ifFalse: [^nil]
     result := [step value: proto] on: Exception do: [:e :: Exception | nil]
-    result isNil ifTrue: [
-      ^self h2ResetStream: sid code: HTTP2Errors internalError
-    ]
+    result isNil ifTrue: [^self h2ResetStream: sid code: HTTP2Errors internalError]
     {kind, payload, proto2} := result
     self h2Store: proto2
     kind match: [
@@ -441,10 +393,7 @@ typed Handler subclass: ConnectionHandler
       replyTo: nil
       expiresAt: (BuccaneerTelemetry monotonicTime + HTTP2Protocol sendTimeoutNative)
     self.userState := (self h2Protocol withConnection: conn)
-    Timer
-      send: {#h2SendTimeout, nil}
-      to: self
-      after: HTTP2Protocol sendTimeoutMs
+    Timer send: {#h2SendTimeout, nil} to: self after: HTTP2Protocol sendTimeoutMs
     nil
 
   /// A fitted send: socket-send the bytes, wake the stream.
@@ -467,10 +416,7 @@ typed Handler subclass: ConnectionHandler
       replyTo: tok
       expiresAt: (BuccaneerTelemetry monotonicTime + HTTP2Protocol sendTimeoutNative)
     self.userState := (self h2Protocol withConnection: conn)
-    Timer
-      send: {#h2SendTimeout, tok}
-      to: self
-      after: HTTP2Protocol sendTimeoutMs
+    Timer send: {#h2SendTimeout, tok} to: self after: HTTP2Protocol sendTimeoutMs
     nil
 
   /// Drain an unread body; never parks.
@@ -506,23 +452,22 @@ typed Handler subclass: ConnectionHandler
     self h2ResetStream: sid code: code
 
   /// Spawn (monitored) a StreamProcess per new stream id.
-  h2SpawnAll: spawns :: List(Integer) proto: proto :: HTTP2Protocol socket: sock :: Socket -> HTTP2Protocol =>
+  h2SpawnAll: spawns :: List(Integer)
+    proto: proto :: HTTP2Protocol
+    socket: sock :: Socket -> HTTP2Protocol =>
     acc := proto
-    spawns
-      do: [:sid :: Integer |
-        // A stream reset earlier in the same read lost its reservation.
-        (acc streamState: sid) =:= #reserved
-          ifTrue: [
-            acc := self
-              h2SpawnOne: sid
-              proto: acc
-              socket: sock
-          ]
+    spawns do: [:sid :: Integer |
+      // A stream reset earlier in the same read lost its reservation.
+      (acc streamState: sid) =:= #reserved ifTrue: [
+        acc := self h2SpawnOne: sid proto: acc socket: sock
       ]
+    ]
     acc
 
   /// Spawn one stream process and record its monitor.
-  h2SpawnOne: sid :: Integer proto: proto :: HTTP2Protocol socket: sock :: Socket -> HTTP2Protocol =>
+  h2SpawnOne: sid :: Integer
+    proto: proto :: HTTP2Protocol
+    socket: sock :: Socket -> HTTP2Protocol =>
     // The HEADERS that opened the stream are buffered by now: hand them
     // to the stream process with its transport, so it need not call back
     // for them.
@@ -530,12 +475,8 @@ typed Handler subclass: ConnectionHandler
     transport := HTTP2Stream
       init: self
       sid: sid
-      sendWindow: (conn streamSendWindows at: sid ifAbsent: [
-        conn remoteSettings initialWindowSize
-      ])
-      recvWindow: (conn streamRecvWindows at: sid ifAbsent: [
-        conn localSettings initialWindowSize
-      ])
+      sendWindow: (conn streamSendWindows at: sid ifAbsent: [conn remoteSettings initialWindowSize])
+      recvWindow: (conn streamRecvWindows at: sid ifAbsent: [conn localSettings initialWindowSize])
       sendfileChunk: conn sendfileChunkSize
       contentLength: (conn contentLengthFor: sid)
     transport := (transport withSocket: sock) withRequestHead: head
@@ -545,15 +486,11 @@ typed Handler subclass: ConnectionHandler
       config: proto config
       connData: proto connData
       span: sock telemetrySpan
-    proto
-      withConnection: (conn
-        withStreamMonitored: sid
-        pid: (pair at: 1)
-        ref: (pair at: 2))
+    proto withConnection: (conn withStreamMonitored: sid pid: (pair at: 1) ref: (pair at: 2))
 
   logUnknown: msg :: Object config: config :: BuccaneerConfig -> Nil =>
     raw := config http1 at: #logUnknownMessages ifAbsent: [false]
     (raw =:= false or: [raw isNil]) ifTrue: [^nil]
-    Logger warn: ("ConnectionHandler received unknown message: " ++ msg printString) metadata: #{
-      #domain => #(#buccaneer)
-    }
+    Logger
+      warn: ("ConnectionHandler received unknown message: " ++ msg printString)
+      metadata: #{#domain => #(#buccaneer)}

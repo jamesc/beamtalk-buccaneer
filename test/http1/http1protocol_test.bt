@@ -17,12 +17,12 @@ TestCase subclass: HTTP1ProtocolTest
 
   server =>
     (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
-          ex
-            sendResp: 200
-            headers: #()
-            body: (ex method ++ "|" ++ ex path ++ "|" ++ ex host)
-        ]}) unwrap
+      start: #{
+        #port => 0,
+        #handler => [:ex |
+          ex sendResp: 200 headers: #() body: (ex method ++ "|" ++ ex path ++ "|" ++ ex host)
+        ]
+      }) unwrap
 
   /// Send `req`, answer head plus `n` body bytes, closing the client.
   scenario: port request: req body: n =>
@@ -35,10 +35,7 @@ TestCase subclass: HTTP1ProtocolTest
   testGarbageRequestLine400 =>
     srv := self server
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "GARBAGE\r\n\r\n"
-      body: 0
+    resp := self scenario: port request: "GARBAGE\r\n\r\n" body: 0
     self assert: (resp startsWith: "HTTP/1.0 400 Bad Request\r\n")
     self assert: (resp includesSubstring: "connection: close")
     self assert: (srv stop: 5000) isOk
@@ -46,10 +43,7 @@ TestCase subclass: HTTP1ProtocolTest
   testUnknownVersion400 =>
     srv := self server
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "GET / HTTP/9.9\r\nhost: x\r\n\r\n"
-      body: 0
+    resp := self scenario: port request: "GET / HTTP/9.9\r\nhost: x\r\n\r\n" body: 0
     self assert: (resp startsWith: "HTTP/1.0 400 Bad Request\r\n")
     self assert: (resp includesSubstring: "connection: close")
     self assert: (srv stop: 5000) isOk
@@ -57,10 +51,7 @@ TestCase subclass: HTTP1ProtocolTest
   testMissingHost400 =>
     srv := self server
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "GET / HTTP/1.1\r\n\r\n"
-      body: 0
+    resp := self scenario: port request: "GET / HTTP/1.1\r\n\r\n" body: 0
     self assert: (resp startsWith: "HTTP/1.0 400 Bad Request\r\n")
     self assert: (resp includesSubstring: "connection: close")
     self assert: (srv stop: 5000) isOk
@@ -79,10 +70,7 @@ TestCase subclass: HTTP1ProtocolTest
   testGetEchoed =>
     srv := self server
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 7
+    resp := self scenario: port request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n" body: 7
     self assert: (resp startsWith: "HTTP/1.1 200 OK\r\n")
     self assert: (resp endsWith: "GET|/|x")
     self assert: (srv stop: 5000) isOk
@@ -112,10 +100,7 @@ TestCase subclass: HTTP1ProtocolTest
   testDeleteEchoed =>
     srv := self server
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "DELETE /r HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 11
+    resp := self scenario: port request: "DELETE /r HTTP/1.1\r\nhost: x\r\n\r\n" body: 11
     self assert: (resp startsWith: "HTTP/1.1 200 OK\r\n")
     self assert: (resp endsWith: "DELETE|/r|x")
     self assert: (srv stop: 5000) isOk
@@ -123,10 +108,7 @@ TestCase subclass: HTTP1ProtocolTest
   testUnknownMethodEchoed =>
     srv := self server
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "FROBNICATE / HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 14
+    resp := self scenario: port request: "FROBNICATE / HTTP/1.1\r\nhost: x\r\n\r\n" body: 14
     self assert: (resp startsWith: "HTTP/1.1 200 OK\r\n")
     self assert: (resp endsWith: "FROBNICATE|/|x")
     self assert: (srv stop: 5000) isOk
@@ -134,10 +116,7 @@ TestCase subclass: HTTP1ProtocolTest
   testLowercaseMethodPassesThrough =>
     srv := self server
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "get / HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 7
+    resp := self scenario: port request: "get / HTTP/1.1\r\nhost: x\r\n\r\n" body: 7
     self assert: (resp startsWith: "HTTP/1.1 200 OK\r\n")
     self assert: (resp endsWith: "get|/|x")
     self assert: (srv stop: 5000) isOk
@@ -145,10 +124,7 @@ TestCase subclass: HTTP1ProtocolTest
   testHeadSendsNoBody =>
     srv := self server
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "HEAD /h HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 0
+    resp := self scenario: port request: "HEAD /h HTTP/1.1\r\nhost: x\r\n\r\n" body: 0
     self assert: (resp startsWith: "HTTP/1.1 200 OK\r\n")
     self assert: (resp includesSubstring: "content-length: 9")
     self assert: (resp endsWith: "\r\n\r\n")
@@ -168,17 +144,16 @@ TestCase subclass: HTTP1ProtocolTest
   testOptionsStar =>
     srv := self server
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "OPTIONS * HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 11
+    resp := self scenario: port request: "OPTIONS * HTTP/1.1\r\nhost: x\r\n\r\n" body: 11
     self assert: (resp startsWith: "HTTP/1.1 200 OK\r\n")
     self assert: (resp endsWith: "OPTIONS|*|x")
     self assert: (srv stop: 5000) isOk
 
   readingServer =>
     (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
+      start: #{
+        #port => 0,
+        #handler => [:ex |
           raw := (ex readAll: 8000000) value
           hd := ex header: "x-echo"
           hdStr := hd isNil ifTrue: ["-"] ifFalse: [hd asStringUnchecked]
@@ -194,14 +169,12 @@ TestCase subclass: HTTP1ProtocolTest
               ++ hdStr
               ++ "|"
               ++ raw asStringUnchecked)
-        ]}) unwrap
+        ]
+      }) unwrap
 
   /// The socket is closed after the response; the next recv errors #closed.
   assertClosed: client =>
-    tail := (Erlang gen_tcp)
-      recv: client
-      with: 1
-      with: 2000
+    tail := (Erlang gen_tcp) recv: client with: 1 with: 2000
     self assert: tail isError
     self assert: tail error printString equals: "closed"
 
@@ -219,20 +192,14 @@ TestCase subclass: HTTP1ProtocolTest
   testHeaderNamesCaseInsensitive =>
     srv := self readingServer
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "GET /h HTTP/1.1\r\nhost: x\r\nX-Echo: vv\r\n\r\n"
-      body: 12
+    resp := self scenario: port request: "GET /h HTTP/1.1\r\nhost: x\r\nX-Echo: vv\r\n\r\n" body: 12
     self assert: (resp endsWith: "GET|/h|x|vv|")
     self assert: (srv stop: 5000) isOk
 
   testHostPortSplit =>
     srv := self readingServer
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "GET / HTTP/1.1\r\nhost: example.com:4000\r\n\r\n"
-      body: 20
+    resp := self scenario: port request: "GET / HTTP/1.1\r\nhost: example.com:4000\r\n\r\n" body: 20
     self assert: (resp endsWith: "GET|/|example.com|-|")
     self assert: (srv stop: 5000) isOk
 
@@ -273,7 +240,9 @@ TestCase subclass: HTTP1ProtocolTest
     srv := self server
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
-    (Erlang gen_tcp) send: client with: "POST /one HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\n\r\nhello"
+    (Erlang gen_tcp)
+      send: client
+      with: "POST /one HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\n\r\nhello"
     first := Loopback responseOn: client body: 11
     (Erlang gen_tcp) send: client with: "GET /two HTTP/1.1\r\nhost: x\r\n\r\n"
     second := Loopback responseOn: client body: 10
@@ -308,7 +277,9 @@ TestCase subclass: HTTP1ProtocolTest
     srv := self readingServer
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
-    (Erlang gen_tcp) send: client with: "POST / HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\nZZZ\r\nhello\r\n0\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "POST / HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\nZZZ\r\nhello\r\n0\r\n\r\n"
     resp := Loopback responseOn: client body: 0
     (Erlang gen_tcp) close: client
     self assert: (resp startsWith: "HTTP/1.1 400 Bad Request\r\n")
@@ -317,32 +288,21 @@ TestCase subclass: HTTP1ProtocolTest
 
   test204SendsNoBody =>
     noBody := (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
-          ex
-            sendResp: 204
-            headers: #()
-            body: "should-not-send"
-        ]}) unwrap
+      start: #{
+        #port => 0,
+        #handler => [:ex | ex sendResp: 204 headers: #() body: "should-not-send"]
+      }) unwrap
     port := (noBody listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 0
+    resp := self scenario: port request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n" body: 0
     self assert: (resp startsWith: "HTTP/1.1 204 No Content\r\n")
     self deny: (resp includesSubstring: "content-length")
     self deny: (resp includesSubstring: "should-not-send")
     self assert: (noBody stop: 5000) isOk
 
   test500OnRaise =>
-    raiser := (Buccaneer start: #{
-      #port => 0,
-      #handler => [:ex | Error signal: "boom"]
-    }) unwrap
+    raiser := (Buccaneer start: #{#port => 0, #handler => [:ex | Error signal: "boom"]}) unwrap
     port := (raiser listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 0
+    resp := self scenario: port request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n" body: 0
     self assert: (resp startsWith: "HTTP/1.1 500 Internal Server Error\r\n")
     self assert: (resp includesSubstring: "connection: close")
     self assert: (raiser stop: 5000) isOk
@@ -350,10 +310,7 @@ TestCase subclass: HTTP1ProtocolTest
   test500WhenHandlerDoesNotRespond =>
     silent := (Buccaneer start: #{#port => 0, #handler => [:ex | ex]}) unwrap
     port := (silent listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 0
+    resp := self scenario: port request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n" body: 0
     self assert: (resp startsWith: "HTTP/1.1 500 Internal Server Error\r\n")
     self assert: (silent stop: 5000) isOk
 
@@ -361,7 +318,9 @@ TestCase subclass: HTTP1ProtocolTest
     srv := self server
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
-    (Erlang gen_tcp) send: client with: "GET /a HTTP/1.1\r\nhost: x\r\n\r\nGET /b HTTP/1.1\r\nhost: x\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "GET /a HTTP/1.1\r\nhost: x\r\n\r\nGET /b HTTP/1.1\r\nhost: x\r\n\r\n"
     first := Loopback responseOn: client body: 8
     second := Loopback responseOn: client body: 8
     (Erlang gen_tcp) close: client
@@ -383,12 +342,11 @@ TestCase subclass: HTTP1ProtocolTest
 
   testMaxRequests1 =>
     srv := (Buccaneer
-      start: #{#port => 0, #http1 => #{#maxRequests => 1}, #handler => [:ex |
-          ex
-            sendResp: 200
-            headers: #()
-            body: ex path
-        ]}) unwrap
+      start: #{
+        #port => 0,
+        #http1 => #{#maxRequests => 1},
+        #handler => [:ex | ex sendResp: 200 headers: #() body: ex path]
+      }) unwrap
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp) send: client with: "GET /a HTTP/1.1\r\nhost: x\r\n\r\n"
@@ -403,50 +361,33 @@ TestCase subclass: HTTP1ProtocolTest
     srv := self server
     port := (srv listenerInfo unwrap) at: 2
     doomed := self connect: port
-    (Erlang gen_tcp) send: doomed with: "POST /up HTTP/1.1\r\nhost: x\r\ncontent-length: 100\r\n\r\npart"
+    (Erlang gen_tcp)
+      send: doomed
+      with: "POST /up HTTP/1.1\r\nhost: x\r\ncontent-length: 100\r\n\r\npart"
     (Erlang gen_tcp) close: doomed
     Timer sleep: 200
-    resp := self
-      scenario: port
-      request: "GET /ok HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 9
+    resp := self scenario: port request: "GET /ok HTTP/1.1\r\nhost: x\r\n\r\n" body: 9
     self assert: (resp endsWith: "GET|/ok|x")
     self assert: (srv stop: 5000) isOk
 
   // ===== Phase 3: sendfile =====
-  sendfileServer: handler =>
-    (Buccaneer start: #{#port => 0, #handler => handler}) unwrap
+  sendfileServer: handler => (Buccaneer start: #{#port => 0, #handler => handler}) unwrap
 
   testSendFullFile =>
-    srv := self
-      sendfileServer: [:ex |
-        ex
-          sendFile: 200
-          headers: #()
-          path: "test/fixtures/sendfile"
-          offset: 0
-          length: #all
-      ]
+    srv := self sendfileServer: [:ex |
+      ex sendFile: 200 headers: #() path: "test/fixtures/sendfile" offset: 0 length: #all
+    ]
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "GET /send_full_file HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 6
+    resp := self scenario: port request: "GET /send_full_file HTTP/1.1\r\nhost: x\r\n\r\n" body: 6
     self assert: (resp startsWith: "HTTP/1.1 200 OK\r\n")
     self assert: (resp includesSubstring: "content-length: 6")
     self assert: (resp endsWith: "ABCDEF")
     self assert: (srv stop: 5000) isOk
 
   testSendFileHeadHasLengthButNoBody =>
-    srv := self
-      sendfileServer: [:ex |
-        ex
-          sendFile: 200
-          headers: #()
-          path: "test/fixtures/sendfile"
-          offset: 0
-          length: #all
-      ]
+    srv := self sendfileServer: [:ex |
+      ex sendFile: 200 headers: #() path: "test/fixtures/sendfile" offset: 0 length: #all
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp) send: client with: "HEAD /send_full_file HTTP/1.1\r\nhost: x\r\n\r\n"
@@ -457,15 +398,9 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testSendFile204DropsLengthAndBody =>
-    srv := self
-      sendfileServer: [:ex |
-        ex
-          sendFile: 204
-          headers: #()
-          path: "test/fixtures/sendfile"
-          offset: 0
-          length: #all
-      ]
+    srv := self sendfileServer: [:ex |
+      ex sendFile: 204 headers: #() path: "test/fixtures/sendfile" offset: 0 length: #all
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp) send: client with: "HEAD /send_full_file_204 HTTP/1.1\r\nhost: x\r\n\r\n"
@@ -476,15 +411,9 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testSendFile304KeepsLengthButNoBody =>
-    srv := self
-      sendfileServer: [:ex |
-        ex
-          sendFile: 304
-          headers: #()
-          path: "test/fixtures/sendfile"
-          offset: 0
-          length: #all
-      ]
+    srv := self sendfileServer: [:ex |
+      ex sendFile: 304 headers: #() path: "test/fixtures/sendfile" offset: 0 length: #all
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp) send: client with: "HEAD /send_full_file_304 HTTP/1.1\r\nhost: x\r\n\r\n"
@@ -495,15 +424,9 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testSendFilePartial =>
-    srv := self
-      sendfileServer: [:ex |
-        ex
-          sendFile: 200
-          headers: #()
-          path: "test/fixtures/sendfile"
-          offset: 1
-          length: 3
-      ]
+    srv := self sendfileServer: [:ex |
+      ex sendFile: 200 headers: #() path: "test/fixtures/sendfile" offset: 1 length: 3
+    ]
     port := (srv listenerInfo unwrap) at: 2
     resp := self
       scenario: port
@@ -515,14 +438,10 @@ TestCase subclass: HTTP1ProtocolTest
 
   // ===== Phase 3: informational =====
   testInformThenFinal =>
-    srv := self
-      sendfileServer: [:ex |
-        ex inform: 100 headers: #({"x-from", "inform"})
-        ex
-          sendResp: 200
-          headers: #()
-          body: "Informer"
-      ]
+    srv := self sendfileServer: [:ex |
+      ex inform: 100 headers: #({"x-from", "inform"})
+      ex sendResp: 200 headers: #() body: "Informer"
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp) send: client with: "GET /send_inform HTTP/1.1\r\nhost: x\r\n\r\n"
@@ -536,36 +455,27 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testInformSkippedOnHttp10 =>
-    srv := self
-      sendfileServer: [:ex |
-        ex inform: 100 headers: #({"x-from", "inform"})
-        ex
-          sendResp: 200
-          headers: #()
-          body: "Informer"
-      ]
+    srv := self sendfileServer: [:ex |
+      ex inform: 100 headers: #({"x-from", "inform"})
+      ex sendResp: 200 headers: #() body: "Informer"
+    ]
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "GET /send_inform HTTP/1.0\r\nhost: x\r\n\r\n"
-      body: 8
+    resp := self scenario: port request: "GET /send_inform HTTP/1.0\r\nhost: x\r\n\r\n" body: 8
     self assert: (resp startsWith: "HTTP/1.0 200 OK\r\n")
     self deny: (resp includesSubstring: "100 Continue")
     self assert: (srv stop: 5000) isOk
 
   // ===== Phase 3: Expect 100-continue =====
   testExpectContinueSends100ThenReadsBody =>
-    srv := self
-      sendfileServer: [:ex |
-        part := (ex readBody: #{#readTimeout => 2000}) unwrap
-        ex
-          sendResp: 200
-          headers: #()
-          body: part data
-      ]
+    srv := self sendfileServer: [:ex |
+      part := (ex readBody: #{#readTimeout => 2000}) unwrap
+      ex sendResp: 200 headers: #() body: part data
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
-    (Erlang gen_tcp) send: client with: "POST /expect_continue_body HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\nexpect: 100-continue\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "POST /expect_continue_body HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\nexpect: 100-continue\r\n\r\n"
     interim := Loopback responseOn: client body: 0
     self assert: (interim asStringUnchecked startsWith: "HTTP/1.1 100 Continue")
     (Erlang gen_tcp) send: client with: "123"
@@ -576,16 +486,12 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testExpectContinueUnreadSendsNo100 =>
-    srv := self
-      sendfileServer: [:ex |
-        ex
-          sendResp: 200
-          headers: #()
-          body: ""
-      ]
+    srv := self sendfileServer: [:ex | ex sendResp: 200 headers: #() body: ""]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
-    (Erlang gen_tcp) send: client with: "POST /expect_continue_body_unread HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\nexpect: 100-continue\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "POST /expect_continue_body_unread HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\nexpect: 100-continue\r\n\r\n"
     resp := Loopback responseOn: client body: 0
     self assert: (resp asStringUnchecked startsWith: "HTTP/1.1 200 OK")
     self deny: ((resp asStringUnchecked) includesSubstring: "100 Continue")
@@ -594,17 +500,15 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testHttp10ExpectIgnored =>
-    srv := self
-      sendfileServer: [:ex |
-        part := (ex readBody: #{#readTimeout => 2000}) unwrap
-        ex
-          sendResp: 200
-          headers: #()
-          body: part data
-      ]
+    srv := self sendfileServer: [:ex |
+      part := (ex readBody: #{#readTimeout => 2000}) unwrap
+      ex sendResp: 200 headers: #() body: part data
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
-    (Erlang gen_tcp) send: client with: "POST /p HTTP/1.0\r\nhost: x\r\ncontent-length: 3\r\nexpect: 100-continue\r\n\r\n123"
+    (Erlang gen_tcp)
+      send: client
+      with: "POST /p HTTP/1.0\r\nhost: x\r\ncontent-length: 3\r\nexpect: 100-continue\r\n\r\n123"
     resp := Loopback responseOn: client body: 3
     self assert: ((resp asStringUnchecked) startsWith: "HTTP/1.0 200 OK")
     self deny: ((resp asStringUnchecked) includesSubstring: "100 Continue")
@@ -613,21 +517,16 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testChunkedUploadResume =>
-    srv := self
-      sendfileServer: [:ex |
-        total := 0
-        done := false
-        [done]
-          whileFalse: [
-            part := (ex readBody: #{#length => 10}) unwrap
-            total := total + part data size
-            done := part done
-          ]
-        ex
-          sendResp: 200
-          headers: #()
-          body: total printString
+    srv := self sendfileServer: [:ex |
+      total := 0
+      done := false
+      [done] whileFalse: [
+        part := (ex readBody: #{#length => 10}) unwrap
+        total := total + part data size
+        done := part done
       ]
+      ex sendResp: 200 headers: #() body: total printString
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp)
@@ -641,12 +540,11 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testRaiseAfterChunkCloses =>
-    srv := self
-      sendfileServer: [:ex |
-        ex sendChunked: 200 headers: #()
-        ex chunk: "OK"
-        Error signal: "boom"
-      ]
+    srv := self sendfileServer: [:ex |
+      ex sendChunked: 200 headers: #()
+      ex chunk: "OK"
+      Error signal: "boom"
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp) send: client with: "GET /send_chunked_200 HTTP/1.1\r\nhost: x\r\n\r\n"
@@ -659,16 +557,12 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testExpectContinueRejectClosesWithoutDraining =>
-    srv := self
-      sendfileServer: [:ex |
-        ex
-          sendResp: 401
-          headers: #()
-          body: "denied"
-      ]
+    srv := self sendfileServer: [:ex | ex sendResp: 401 headers: #() body: "denied"]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
-    (Erlang gen_tcp) send: client with: "POST /expect_continue_reject HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\nexpect: 100-continue\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "POST /expect_continue_reject HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\nexpect: 100-continue\r\n\r\n"
     resp := Loopback responseOn: client body: 6
     self assert: ((resp asStringUnchecked) startsWith: "HTTP/1.1 401 Unauthorized")
     self assert: ((resp asStringUnchecked) includesSubstring: "connection: close")
@@ -679,28 +573,19 @@ TestCase subclass: HTTP1ProtocolTest
   // ===== Phase 3: chunked responses =====
   chunkedReply: client =>
     head := ""
-    [(head includesSubstring: "\r\n\r\n") not]
-      whileTrue: [
-        head := head
-          concat: (((Erlang gen_tcp)
-            recv: client
-            with: 1
-            with: 2000) unwrap)
-      ]
+    [(head includesSubstring: "\r\n\r\n") not] whileTrue: [
+      head := head concat: (((Erlang gen_tcp) recv: client with: 1 with: 2000) unwrap)
+    ]
     head asStringUnchecked
 
   chunkedRest: client bytes: n =>
-    (((Erlang gen_tcp)
-      recv: client
-      with: n
-      with: 2000) unwrap) asStringUnchecked
+    (((Erlang gen_tcp) recv: client with: n with: 2000) unwrap) asStringUnchecked
 
   testChunkedResponse =>
-    srv := self
-      sendfileServer: [:ex |
-        ex sendChunked: 200 headers: #()
-        ex chunk: "OK"
-      ]
+    srv := self sendfileServer: [:ex |
+      ex sendChunked: 200 headers: #()
+      ex chunk: "OK"
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp) send: client with: "GET /send_chunked_200 HTTP/1.1\r\nhost: x\r\n\r\n"
@@ -727,10 +612,7 @@ TestCase subclass: HTTP1ProtocolTest
   testChunked204HasNoTransferEncoding =>
     srv := self sendfileServer: [:ex | ex sendChunked: 204 headers: #()]
     port := (srv listenerInfo unwrap) at: 2
-    resp := self
-      scenario: port
-      request: "GET /send_chunked_204 HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 0
+    resp := self scenario: port request: "GET /send_chunked_204 HTTP/1.1\r\nhost: x\r\n\r\n" body: 0
     self assert: (resp startsWith: "HTTP/1.1 204 No Content\r\n")
     self deny: (resp includesSubstring: "transfer-encoding")
     self assert: (srv stop: 5000) isOk
@@ -748,11 +630,10 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testChunkedIolistBody =>
-    srv := self
-      sendfileServer: [:ex |
-        ex sendChunked: 200 headers: #()
-        ex chunk: #("O", "K")
-      ]
+    srv := self sendfileServer: [:ex |
+      ex sendChunked: 200 headers: #()
+      ex chunk: #("O", "K")
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp) send: client with: "GET /send_chunked_200_iolist HTTP/1.1\r\nhost: x\r\n\r\n"
@@ -764,11 +645,10 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testChunkedStripsTransferEncodingOnHttp10 =>
-    srv := self
-      sendfileServer: [:ex |
-        ex sendChunked: 200 headers: #({"transfer-encoding", "chunked"})
-        ex chunk: "OK"
-      ]
+    srv := self sendfileServer: [:ex |
+      ex sendChunked: 200 headers: #({"transfer-encoding", "chunked"})
+      ex chunk: "OK"
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp) send: client with: "GET /send_chunked_200 HTTP/1.0\r\nhost: x\r\n\r\n"
@@ -783,27 +663,20 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testExpectContinueAfterOwnInform =>
-    srv := self
-      sendfileServer: [:ex |
-        (ex path =:= "/expect_continue_after_own_inform")
-          ifTrue: [
-            ex inform: 103 headers: #()
-            part := (ex readBody: #{#readTimeout => 2000}) unwrap
-            ex
-              sendResp: 200
-              headers: #()
-              body: part data
-          ]
-          ifFalse: [
-            ex
-              sendResp: 200
-              headers: #()
-              body: "again"
-          ]
-      ]
+    srv := self sendfileServer: [:ex |
+      (ex path =:= "/expect_continue_after_own_inform")
+        ifTrue: [
+          ex inform: 103 headers: #()
+          part := (ex readBody: #{#readTimeout => 2000}) unwrap
+          ex sendResp: 200 headers: #() body: part data
+        ]
+        ifFalse: [ex sendResp: 200 headers: #() body: "again"]
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
-    (Erlang gen_tcp) send: client with: "POST /expect_continue_after_own_inform HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\nexpect: 100-continue\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "POST /expect_continue_after_own_inform HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\nexpect: 100-continue\r\n\r\n"
     first := Loopback responseOn: client body: 0
     self assert: ((first asStringUnchecked) startsWith: "HTTP/1.1 103")
     (Erlang gen_tcp) send: client with: "123"
@@ -818,17 +691,15 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testExpectContinueOwnInformStillClosesWhenUnread =>
-    srv := self
-      sendfileServer: [:ex |
-        ex inform: 103 headers: #()
-        ex
-          sendResp: 401
-          headers: #()
-          body: "denied"
-      ]
+    srv := self sendfileServer: [:ex |
+      ex inform: 103 headers: #()
+      ex sendResp: 401 headers: #() body: "denied"
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
-    (Erlang gen_tcp) send: client with: "POST /expect_continue_reject HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\nexpect: 100-continue\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "POST /expect_continue_reject HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\nexpect: 100-continue\r\n\r\n"
     first := Loopback responseOn: client body: 0
     self assert: ((first asStringUnchecked) startsWith: "HTTP/1.1 103")
     resp := Loopback responseOn: client body: 6
@@ -839,15 +710,9 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testSendFileMissing500 =>
-    srv := self
-      sendfileServer: [:ex |
-        ex
-          sendFile: 200
-          headers: #()
-          path: "test/fixtures/no-such-file"
-          offset: 0
-          length: #all
-      ]
+    srv := self sendfileServer: [:ex |
+      ex sendFile: 200 headers: #() path: "test/fixtures/no-such-file" offset: 0 length: #all
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
     (Erlang gen_tcp) send: client with: "GET /missing HTTP/1.1\r\nhost: x\r\n\r\n"
@@ -858,14 +723,15 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testChunkedHttp10CloseDelimited =>
-    srv := self
-      sendfileServer: [:ex |
-        ex sendChunked: 200 headers: #()
-        ex chunk: "OK"
-      ]
+    srv := self sendfileServer: [:ex |
+      ex sendChunked: 200 headers: #()
+      ex chunk: "OK"
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
-    (Erlang gen_tcp) send: client with: "GET /send_chunked_200 HTTP/1.0\r\nhost: x\r\nconnection: keep-alive\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "GET /send_chunked_200 HTTP/1.0\r\nhost: x\r\nconnection: keep-alive\r\n\r\n"
     head := self chunkedReply: client
     self assert: (head startsWith: "HTTP/1.0 200 OK")
     self deny: (head includesSubstring: "transfer-encoding")
@@ -877,15 +743,16 @@ TestCase subclass: HTTP1ProtocolTest
     self assert: (srv stop: 5000) isOk
 
   testChunkedContentLengthStreamsUnframed =>
-    srv := self
-      sendfileServer: [:ex |
-        ex sendChunked: 200 headers: #({"content-length", "2"})
-        ex chunk: "O"
-        ex chunk: "K"
-      ]
+    srv := self sendfileServer: [:ex |
+      ex sendChunked: 200 headers: #({"content-length", "2"})
+      ex chunk: "O"
+      ex chunk: "K"
+    ]
     port := (srv listenerInfo unwrap) at: 2
     client := self connect: port
-    (Erlang gen_tcp) send: client with: "GET /send_chunked_200_with_content_length HTTP/1.1\r\nhost: x\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "GET /send_chunked_200_with_content_length HTTP/1.1\r\nhost: x\r\n\r\n"
     head := self chunkedReply: client
     self deny: (head includesSubstring: "transfer-encoding")
     self assert: (head includesSubstring: "content-length: 2")

@@ -70,18 +70,13 @@ sealed typed Value subclass: ReadBuffer
   class note: n :: Integer socket: sock :: Socket -> Nil =>
     state := ProcessDictionary at: self key
     state match: [
-      current :: ReadBuffer -> self
-        note: n
-        socket: sock
-        current: current;
+      current :: ReadBuffer -> self note: n socket: sock current: current;
       _ -> nil
     ]
 
   class note: n :: Integer socket: sock :: Socket current: current :: ReadBuffer -> Nil =>
     // The common read on an idle fleet: small, at the minimum, no change.
-    (n < ReadBuffer minimum and: [
-      current size =:= ReadBuffer minimum
-    ]) ifTrue: [^nil]
+    (n < ReadBuffer minimum and: [current size =:= ReadBuffer minimum]) ifTrue: [^nil]
     next := current observe: n
     ProcessDictionary at: self key put: next
     next size =:= current size ifTrue: [^nil]
@@ -103,9 +98,7 @@ sealed typed Value subclass: ReadBuffer
     below := (ReadBuffer steps select: [:s :: Integer | s < self size])
     below isEmpty ifTrue: [^ReadBuffer size: self size average: moved]
     previous := below last
-    moved * 5 < (previous * 2) ifTrue: [
-      ^ReadBuffer size: previous average: moved
-    ]
+    moved * 5 < (previous * 2) ifTrue: [^ReadBuffer size: previous average: moved]
     ReadBuffer size: self size average: moved
 
   /// A read of `n` bytes filled the buffer: the largest step the read

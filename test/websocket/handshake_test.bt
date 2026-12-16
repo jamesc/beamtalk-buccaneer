@@ -8,22 +8,19 @@
 TestCase subclass: HandshakeTest
 
   server: compress :: Boolean =>
-    opts := compress ifTrue: [
-      #{#port => 0, #websocket => #{#compress => true}}
-    ] ifFalse: [#{#port => 0}]
+    opts := compress
+      ifTrue: [#{#port => 0, #websocket => #{#compress => true}}]
+      ifFalse: [#{#port => 0}]
     (Buccaneer
       start: opts
       handler: [:ex |
-        upgradeOpts := (ex path =:= "/compress") ifTrue: [
-          #{}
-        ] ifFalse: [#{#compress => false}]
+        upgradeOpts := (ex path =:= "/compress") ifTrue: [#{}] ifFalse: [#{#compress => false}]
         ex upgradeToWebSocket: TestSock new options: upgradeOpts
       ]) unwrap
 
   portOf: srv => (srv listenerInfo unwrap) at: 2
 
-  headersBlob: lines :: List -> String =>
-    lines inject: "" into: [:acc :each | acc ++ each ++ "\n"]
+  headersBlob: lines :: List -> String => lines inject: "" into: [:acc :each | acc ++ each ++ "\n"]
 
   assertHandshake: lines :: List =>
     blob := self headersBlob: lines
@@ -43,7 +40,10 @@ TestCase subclass: HandshakeTest
   testNoContentEncoding =>
     srv := self server: false
     client := WebSocketClient connect: (self portOf: srv)
-    {status, headers} := WebSocketClient
+    {
+      status,
+      headers
+    } := WebSocketClient
       handshake: client
       path: "/"
       extensions: #()
@@ -69,7 +69,10 @@ TestCase subclass: HandshakeTest
   testNegotiatesEmptyClientBits =>
     srv := self server: true
     client := WebSocketClient connect: (self portOf: srv)
-    {status, headers} := WebSocketClient
+    {
+      status,
+      headers
+    } := WebSocketClient
       handshake: client
       path: "/compress"
       extensions: #("permessage-deflate;client_max_window_bits")
@@ -77,14 +80,19 @@ TestCase subclass: HandshakeTest
     self assert: status equals: "HTTP/1.1 101 Switching Protocols"
     self assertHandshake: headers
     blob := self headersBlob: headers
-    self assert: (blob includesSubstring: "sec-websocket-extensions: permessage-deflate;client_max_window_bits=15")
+    self
+      assert: (blob
+        includesSubstring: "sec-websocket-extensions: permessage-deflate;client_max_window_bits=15")
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
 
   testNegotiatesNumericClientBits =>
     srv := self server: true
     client := WebSocketClient connect: (self portOf: srv)
-    {status, headers} := WebSocketClient
+    {
+      status,
+      headers
+    } := WebSocketClient
       handshake: client
       path: "/compress"
       extensions: #("permessage-deflate;client_max_window_bits=12")
@@ -92,14 +100,19 @@ TestCase subclass: HandshakeTest
     self assert: status equals: "HTTP/1.1 101 Switching Protocols"
     self assertHandshake: headers
     blob := self headersBlob: headers
-    self assert: (blob includesSubstring: "sec-websocket-extensions: permessage-deflate;client_max_window_bits=12")
+    self
+      assert: (blob
+        includesSubstring: "sec-websocket-extensions: permessage-deflate;client_max_window_bits=12")
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
 
   testNegotiatesNumericServerBits =>
     srv := self server: true
     client := WebSocketClient connect: (self portOf: srv)
-    {status, headers} := WebSocketClient
+    {
+      status,
+      headers
+    } := WebSocketClient
       handshake: client
       path: "/compress"
       extensions: #("permessage-deflate;server_max_window_bits=12")
@@ -107,14 +120,19 @@ TestCase subclass: HandshakeTest
     self assert: status equals: "HTTP/1.1 101 Switching Protocols"
     self assertHandshake: headers
     blob := self headersBlob: headers
-    self assert: (blob includesSubstring: "sec-websocket-extensions: permessage-deflate;server_max_window_bits=12")
+    self
+      assert: (blob
+        includesSubstring: "sec-websocket-extensions: permessage-deflate;server_max_window_bits=12")
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
 
   testNegotiatesServerNoTakeover =>
     srv := self server: true
     client := WebSocketClient connect: (self portOf: srv)
-    {status, headers} := WebSocketClient
+    {
+      status,
+      headers
+    } := WebSocketClient
       handshake: client
       path: "/compress"
       extensions: #("permessage-deflate;server_no_context_takeover")
@@ -122,14 +140,19 @@ TestCase subclass: HandshakeTest
     self assert: status equals: "HTTP/1.1 101 Switching Protocols"
     self assertHandshake: headers
     blob := self headersBlob: headers
-    self assert: (blob includesSubstring: "sec-websocket-extensions: permessage-deflate;server_no_context_takeover")
+    self
+      assert: (blob
+        includesSubstring: "sec-websocket-extensions: permessage-deflate;server_no_context_takeover")
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
 
   testNegotiatesClientNoTakeover =>
     srv := self server: true
     client := WebSocketClient connect: (self portOf: srv)
-    {status, headers} := WebSocketClient
+    {
+      status,
+      headers
+    } := WebSocketClient
       handshake: client
       path: "/compress"
       extensions: #("permessage-deflate;client_no_context_takeover")
@@ -137,29 +160,41 @@ TestCase subclass: HandshakeTest
     self assert: status equals: "HTTP/1.1 101 Switching Protocols"
     self assertHandshake: headers
     blob := self headersBlob: headers
-    self assert: (blob includesSubstring: "sec-websocket-extensions: permessage-deflate;client_no_context_takeover")
+    self
+      assert: (blob
+        includesSubstring: "sec-websocket-extensions: permessage-deflate;client_no_context_takeover")
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
 
   testFallsBackToLaterOffer =>
     srv := self server: true
     client := WebSocketClient connect: (self portOf: srv)
-    {status, headers} := WebSocketClient
+    {
+      status,
+      headers
+    } := WebSocketClient
       handshake: client
       path: "/compress"
-      extensions: #("permessage-deflate;server_max_window_bits=99,permessage-deflate;client_max_window_bits")
+      extensions: #(
+        "permessage-deflate;server_max_window_bits=99,permessage-deflate;client_max_window_bits"
+      )
       headers: #()
     self assert: status equals: "HTTP/1.1 101 Switching Protocols"
     self assertHandshake: headers
     blob := self headersBlob: headers
-    self assert: (blob includesSubstring: "sec-websocket-extensions: permessage-deflate;client_max_window_bits=15")
+    self
+      assert: (blob
+        includesSubstring: "sec-websocket-extensions: permessage-deflate;client_max_window_bits=15")
     WebSocketClient close: client
     self assert: (srv stop: 5000) isOk
 
   testNoDeflateWhenUnconfigured =>
     srv := self server: false
     client := WebSocketClient connect: (self portOf: srv)
-    {status, headers} := WebSocketClient
+    {
+      status,
+      headers
+    } := WebSocketClient
       handshake: client
       path: "/"
       extensions: #("permessage-deflate;client_max_window_bits")
@@ -174,7 +209,10 @@ TestCase subclass: HandshakeTest
   testNoUnknownExtensions =>
     srv := self server: true
     client := WebSocketClient connect: (self portOf: srv)
-    {status, headers} := WebSocketClient
+    {
+      status,
+      headers
+    } := WebSocketClient
       handshake: client
       path: "/compress"
       extensions: #("not-a-real-extension")
@@ -189,7 +227,10 @@ TestCase subclass: HandshakeTest
   testNoInvalidOptions =>
     srv := self server: true
     client := WebSocketClient connect: (self portOf: srv)
-    {status, headers} := WebSocketClient
+    {
+      status,
+      headers
+    } := WebSocketClient
       handshake: client
       path: "/compress"
       extensions: #("permessage-deflate; this_is_not_an_option")
@@ -204,7 +245,10 @@ TestCase subclass: HandshakeTest
   testNoRepeatOptions =>
     srv := self server: true
     client := WebSocketClient connect: (self portOf: srv)
-    {status, headers} := WebSocketClient
+    {
+      status,
+      headers
+    } := WebSocketClient
       handshake: client
       path: "/compress"
       extensions: #("permessage-deflate;client_max_window_bits;client_max_window_bits")
@@ -219,7 +263,10 @@ TestCase subclass: HandshakeTest
   testNoInvalidValues =>
     srv := self server: true
     client := WebSocketClient connect: (self portOf: srv)
-    {status, headers} := WebSocketClient
+    {
+      status,
+      headers
+    } := WebSocketClient
       handshake: client
       path: "/compress"
       extensions: #("permessage-deflate;server_max_window_bits")

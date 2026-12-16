@@ -24,6 +24,4 @@ sealed typed Value subclass: SpikeRequest
     connection := self header: "connection"
     connection isNil ifTrue: [^self.minor =:= 1]
     token := connection lowercase
-    self.minor =:= 1 ifTrue: [
-      (token =:= "close") not
-    ] ifFalse: [token =:= "keep-alive"]
+    self.minor =:= 1 ifTrue: [(token =:= "close") not] ifFalse: [token =:= "keep-alive"]

@@ -24,7 +24,9 @@ TestCase subclass: PlugTest
 
   fieldsServer =>
     (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
+      start: #{
+        #port => 0,
+        #handler => [:ex |
           q := ex query isNil ifTrue: ["-"] ifFalse: [ex query]
           ex
             sendResp: 200
@@ -38,7 +40,8 @@ TestCase subclass: PlugTest
               ++ ex path
               ++ "|"
               ++ q)
-        ]}) unwrap
+        ]
+      }) unwrap
 
   testSchemeHostPortPathQuery =>
     srv := self fieldsServer
@@ -87,43 +90,33 @@ TestCase subclass: PlugTest
 
   testHttpVersion =>
     srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
-          ex
-            sendResp: 200
-            headers: #()
-            body: ex httpProtocol printString
-        ]}) unwrap
-    resp := self
-      scenario: (self portOf: srv)
-      request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 7
+      start: #{
+        #port => 0,
+        #handler => [:ex | ex sendResp: 200 headers: #() body: ex httpProtocol printString]
+      }) unwrap
+    resp := self scenario: (self portOf: srv) request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n" body: 7
     self assert: (resp endsWith: "#http11")
     self assert: (srv stop: 5000) isOk
 
   testStateUnsetBeforeResponse =>
     srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
-          ex
-            sendResp: 200
-            headers: #()
-            body: ex state printString
-        ]}) unwrap
-    resp := self
-      scenario: (self portOf: srv)
-      request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 6
+      start: #{
+        #port => 0,
+        #handler => [:ex | ex sendResp: 200 headers: #() body: ex state printString]
+      }) unwrap
+    resp := self scenario: (self portOf: srv) request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n" body: 6
     self assert: (resp endsWith: "#unset")
     self assert: (srv stop: 5000) isOk
 
   testReadBodyPart =>
     srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
+      start: #{
+        #port => 0,
+        #handler => [:ex |
           part := (ex readBody: #{}) value
-          ex
-            sendResp: 200
-            headers: #()
-            body: part data asStringUnchecked
-        ]}) unwrap
+          ex sendResp: 200 headers: #() body: part data asStringUnchecked
+        ]
+      }) unwrap
     resp := self
       scenario: (self portOf: srv)
       request: "POST /echo HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\n\r\nhello"
@@ -133,31 +126,29 @@ TestCase subclass: PlugTest
 
   testReadBodyEmptyGetDone =>
     srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
+      start: #{
+        #port => 0,
+        #handler => [:ex |
           part := (ex readBody: #{}) value
-          ex
-            sendResp: 200
-            headers: #()
-            body: (part done ifTrue: ["done"] ifFalse: ["more"])
-        ]}) unwrap
-    resp := self
-      scenario: (self portOf: srv)
-      request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 4
+          ex sendResp: 200 headers: #() body: (part done ifTrue: ["done"] ifFalse: ["more"])
+        ]
+      }) unwrap
+    resp := self scenario: (self portOf: srv) request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n" body: 4
     self assert: (resp endsWith: "done")
     self assert: (srv stop: 5000) isOk
 
   testReadAllTooLarge =>
     srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
+      start: #{
+        #port => 0,
+        #handler => [:ex |
           r := ex readAll: 4
           ex
             sendResp: 200
             headers: #()
-            body: (r isError ifTrue: [
-              "err:" ++ r error printString
-            ] ifFalse: ["ok"])
-        ]}) unwrap
+            body: (r isError ifTrue: ["err:" ++ r error printString] ifFalse: ["ok"])
+        ]
+      }) unwrap
     resp := self
       scenario: (self portOf: srv)
       request: "POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\n\r\nhello"
@@ -167,74 +158,62 @@ TestCase subclass: PlugTest
 
   testSslDataNotSecure =>
     srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
+      start: #{
+        #port => 0,
+        #handler => [:ex |
           r := ex sslData
           ex
             sendResp: 200
             headers: #()
-            body: (r isError ifTrue: [
-              "err:" ++ r error printString
-            ] ifFalse: ["ok"])
-        ]}) unwrap
-    resp := self
-      scenario: (self portOf: srv)
-      request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 15
+            body: (r isError ifTrue: ["err:" ++ r error printString] ifFalse: ["ok"])
+        ]
+      }) unwrap
+    resp := self scenario: (self portOf: srv) request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n" body: 15
     self assert: (resp endsWith: "err:#not_secure")
     self assert: (srv stop: 5000) isOk
 
   testPeerPresent =>
     srv := (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
+      start: #{
+        #port => 0,
+        #handler => [:ex |
           ex
             sendResp: 200
             headers: #()
             body: (ex peer isNil ifTrue: ["no-peer"] ifFalse: ["has-peer"])
-        ]}) unwrap
-    resp := self
-      scenario: (self portOf: srv)
-      request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
-      body: 8
+        ]
+      }) unwrap
+    resp := self scenario: (self portOf: srv) request: "GET / HTTP/1.1\r\nhost: x\r\n\r\n" body: 8
     self assert: (resp endsWith: "has-peer")
     self assert: (srv stop: 5000) isOk
 
   // ===== Phase 3: send_file query routes (Bandit plug_test send_file) =====
   sendFileServer =>
     (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
+      start: #{
+        #port => 0,
+        #handler => [:ex |
           q := ex query isNil ifTrue: [""] ifFalse: [ex query]
           offMarker := "offset="
           offIdx := q indexOf: offMarker
-          offRest := offIdx isNil ifTrue: [
-            "0"
-          ] ifFalse: [q drop: offIdx + offMarker size - 1]
+          offRest := offIdx isNil ifTrue: ["0"] ifFalse: [q drop: offIdx + offMarker size - 1]
           offAmp := offRest indexOf: "&"
-          offNum := offAmp isNil ifTrue: [
-            offRest
-          ] ifFalse: [offRest take: offAmp - 1]
+          offNum := offAmp isNil ifTrue: [offRest] ifFalse: [offRest take: offAmp - 1]
           {offset, _} := (Headers parseInteger: offNum) unwrap
           lenMarker := "length="
           lenIdx := q indexOf: lenMarker
-          lenRest := lenIdx isNil ifTrue: [
-            ":all"
-          ] ifFalse: [q drop: lenIdx + lenMarker size - 1]
+          lenRest := lenIdx isNil ifTrue: [":all"] ifFalse: [q drop: lenIdx + lenMarker size - 1]
           lenAmp := lenRest indexOf: "&"
-          lenRaw := lenAmp isNil ifTrue: [
-            lenRest
-          ] ifFalse: [lenRest take: lenAmp - 1]
+          lenRaw := lenAmp isNil ifTrue: [lenRest] ifFalse: [lenRest take: lenAmp - 1]
           length := lenRaw =:= ":all"
             ifTrue: [#all]
             ifFalse: [
               {parsed, _} := (Headers parseInteger: lenRaw) unwrap
               parsed
             ]
-          ex
-            sendFile: 200
-            headers: #()
-            path: "test/fixtures/sendfile"
-            offset: offset
-            length: length
-        ]}) unwrap
+          ex sendFile: 200 headers: #() path: "test/fixtures/sendfile" offset: offset length: length
+        ]
+      }) unwrap
 
   testSendFilePositiveOffset =>
     srv := self sendFileServer
@@ -268,7 +247,9 @@ TestCase subclass: PlugTest
   testSendFileNegativeOffset500 =>
     srv := self sendFileServer
     client := self connect: (self portOf: srv)
-    (Erlang gen_tcp) send: client with: "GET /send_file?offset=-1&length=3 HTTP/1.1\r\nhost: x\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "GET /send_file?offset=-1&length=3 HTTP/1.1\r\nhost: x\r\n\r\n"
     resp := Loopback responseOn: client body: 0
     self assert: ((resp asStringUnchecked) startsWith: "HTTP/1.1 500")
     self assert: ((resp asStringUnchecked) includesSubstring: "connection: close")
@@ -276,12 +257,11 @@ TestCase subclass: PlugTest
     self assert: (srv stop: 5000) isOk
 
   testSendFileZeroLength500 =>
-    srv := self
-      sendFileServerWith: "test/fixtures/sendfile"
-      offset: 0
-      length: 0
+    srv := self sendFileServerWith: "test/fixtures/sendfile" offset: 0 length: 0
     client := self connect: (self portOf: srv)
-    (Erlang gen_tcp) send: client with: "GET /send_file?offset=0&length=0 HTTP/1.1\r\nhost: x\r\n\r\n"
+    (Erlang gen_tcp)
+      send: client
+      with: "GET /send_file?offset=0&length=0 HTTP/1.1\r\nhost: x\r\n\r\n"
     resp := Loopback responseOn: client body: 0
     self assert: ((resp asStringUnchecked) startsWith: "HTTP/1.1 500")
     (Erlang gen_tcp) close: client
@@ -289,20 +269,13 @@ TestCase subclass: PlugTest
 
   sendFileServerWith: path :: String offset: off :: Integer length: len :: Object =>
     (Buccaneer
-      start: #{#port => 0, #handler => [:ex |
-          ex
-            sendFile: 200
-            headers: #()
-            path: path
-            offset: off
-            length: len
-        ]}) unwrap
+      start: #{
+        #port => 0,
+        #handler => [:ex | ex sendFile: 200 headers: #() path: path offset: off length: len]
+      }) unwrap
 
   testSendFileNegativeLength500 =>
-    srv := self
-      sendFileServerWith: "test/fixtures/sendfile"
-      offset: 0
-      length: 0 - 2
+    srv := self sendFileServerWith: "test/fixtures/sendfile" offset: 0 length: 0 - 2
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: "GET /x HTTP/1.1\r\nhost: x\r\n\r\n"
     resp := Loopback responseOn: client body: 0
@@ -311,10 +284,7 @@ TestCase subclass: PlugTest
     self assert: (srv stop: 5000) isOk
 
   testSendFileBeyondEOF500 =>
-    srv := self
-      sendFileServerWith: "test/fixtures/sendfile"
-      offset: 1
-      length: 3000
+    srv := self sendFileServerWith: "test/fixtures/sendfile" offset: 1 length: 3000
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: "GET /x HTTP/1.1\r\nhost: x\r\n\r\n"
     resp := Loopback responseOn: client body: 0
@@ -323,10 +293,7 @@ TestCase subclass: PlugTest
     self assert: (srv stop: 5000) isOk
 
   testSendFileAllPastEOF500 =>
-    srv := self
-      sendFileServerWith: "test/fixtures/sendfile"
-      offset: 100
-      length: #all
+    srv := self sendFileServerWith: "test/fixtures/sendfile" offset: 100 length: #all
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: "GET /x HTTP/1.1\r\nhost: x\r\n\r\n"
     resp := Loopback responseOn: client body: 0

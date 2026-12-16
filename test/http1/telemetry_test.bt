@@ -32,31 +32,22 @@ TestCase subclass: TelemetryTest
     self
 
   server: handler =>
-    (Buccaneer start: #{
-      #port => 0,
-      #displayHandler => self plug,
-      #handler => handler
-    }) unwrap
+    (Buccaneer start: #{#port => 0, #displayHandler => self plug, #handler => handler}) unwrap
 
   portOf: srv => (srv listenerInfo unwrap) at: 2
 
   stopNamed: suffix =>
-    (TelemetryCollector
-      await: #request
-      named: suffix
-      in: self tableName) ifNil: [#none]
+    (TelemetryCollector await: #request named: suffix in: self tableName) ifNil: [#none]
 
   testStartStop =>
-    srv := self
-      server: [:ex |
-        raw := (ex readAll: 8000000) value
-        ex
-          sendResp: 200
-          headers: #()
-          body: raw asStringUnchecked
-      ]
+    srv := self server: [:ex |
+      raw := (ex readAll: 8000000) value
+      ex sendResp: 200 headers: #() body: raw asStringUnchecked
+    ]
     client := self connect: (self portOf: srv)
-    (Erlang gen_tcp) send: client with: "POST /t?q=1 HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\n\r\nhello"
+    (Erlang gen_tcp)
+      send: client
+      with: "POST /t?q=1 HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\n\r\nhello"
     resp := Loopback responseOn: client body: 5
     (Erlang gen_tcp) close: client
     self assert: (resp endsWith: "hello")
@@ -72,21 +63,14 @@ TestCase subclass: TelemetryTest
     self assert: ((metadata at: #conn) path) equals: "/t"
     self assert: ((metadata at: #conn) query) equals: "q=1"
     self assert: ((metadata at: #conn) status) equals: 200
-    start := (TelemetryCollector
-      events: #request
-      named: #start
-      in: self tableName) first
-    self assert: ((start at: 3) at: #telemetry_span_context) equals: (metadata at: #telemetry_span_context)
+    start := (TelemetryCollector events: #request named: #start in: self tableName) first
+    self
+      assert: ((start at: 3) at: #telemetry_span_context)
+      equals: (metadata at: #telemetry_span_context)
     self assert: (srv stop: 5000) isOk
 
   testGetOmitsBodyMeasurements =>
-    srv := self
-      server: [:ex |
-        ex
-          sendResp: 200
-          headers: #()
-          body: "hi"
-      ]
+    srv := self server: [:ex | ex sendResp: 200 headers: #() body: "hi"]
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: "GET / HTTP/1.1\r\nhost: x\r\n\r\n"
     resp := Loopback responseOn: client body: 2
@@ -100,13 +84,7 @@ TestCase subclass: TelemetryTest
     self assert: (srv stop: 5000) isOk
 
   testProtocolErrorStop =>
-    srv := self
-      server: [:ex |
-        ex
-          sendResp: 200
-          headers: #()
-          body: "hi"
-      ]
+    srv := self server: [:ex | ex sendResp: 200 headers: #() body: "hi"]
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp) send: client with: "GARBAGE\r\n\r\n"
     resp := Loopback responseOn: client body: 0
@@ -132,22 +110,15 @@ TestCase subclass: TelemetryTest
     self assert: (excMeta at: #kind) equals: #exit
     self assert: ((excMeta at: #exception) printString includesSubstring: "boom-tele-exc-4")
     self assert: (excMeta at: #plug) equals: self plug
-    stops := TelemetryCollector
-      events: #request
-      named: #stop
-      in: self tableName
+    stops := TelemetryCollector events: #request named: #stop in: self tableName
     self assert: stops isEmpty
     self assert: (srv stop: 5000) isOk
 
   testStopWithContentEncoding =>
-    srv := self
-      server: [:ex |
-        ex readAll: 8000000
-        ex
-          sendResp: 200
-          headers: #()
-          body: "OK"
-      ]
+    srv := self server: [:ex |
+      ex readAll: 8000000
+      ex sendResp: 200 headers: #() body: "OK"
+    ]
     client := self connect: (self portOf: srv)
     (Erlang gen_tcp)
       send: client

@@ -35,47 +35,27 @@ sealed typed Object subclass: HttpNode
     octets := #(#("content-type", "application/octet-stream"))
     [:req :: HTTPRequest |
       req path match: [
-        "/echo" -> HTTPResponse new: #{
-          #status => 200,
-          #headers => octets,
-          #body => req body
-        };
-        "/echo_raw" -> HTTPResponse new: #{
-          #status => 200,
-          #headers => octets,
-          #body => req bodyBytes
-        };
-        "/chunked" -> HTTPResponse
-          streamWith: [:w :: HttpChunkWriter |
-            w startChunked: 200 headers: octets
-            16 timesRepeat: [w sendChunk: piece]
-            w finish
-          ];
+        "/echo" -> HTTPResponse new: #{#status => 200, #headers => octets, #body => req body};
+        "/echo_raw" -> HTTPResponse
+          new: #{#status => 200, #headers => octets, #body => req bodyBytes};
+        "/chunked" -> HTTPResponse streamWith: [:w :: HttpChunkWriter |
+          w startChunked: 200 headers: octets
+          16 timesRepeat: [w sendChunk: piece]
+          w finish
+        ];
         "/file" -> (HTTPResponse file: path) withStatus: 200;
         "/ws" -> HTTPResponse upgradeWebSocket: BenchWsEcho;
         "/slow" -> [
           Timer sleep: 1000
-          HTTPResponse new: #{
-            #status => 200,
-            #headers => text,
-            #body => "hello world"
-          }
+          HTTPResponse new: #{#status => 200, #headers => text, #body => "hello world"}
         ] value;
-        _ -> HTTPResponse new: #{
-          #status => 200,
-          #headers => text,
-          #body => "hello world"
-        }
+        _ -> HTTPResponse new: #{#status => 200, #headers => text, #body => "hello world"}
       ]
     ]
 
   /// beamtalk-http's `HTTPServer` on Buccaneer, port 0.
   /// Answers the server actor.
-  class startHttp -> Dynamic =>
-    HTTPServer
-      start: 0
-      handler: self handler
-      options: #{}
+  class startHttp -> Dynamic => HTTPServer start: 0 handler: self handler options: #{}
 
   class httpPort: srv :: Dynamic -> Integer => srv port
 
@@ -86,9 +66,9 @@ sealed typed Object subclass: HttpNode
   /// beamtalk-http's request path behind a TLS Buccaneer listener.
   class startTls: options :: Dictionary -> ServerSupervisor =>
     h := self handler
-    (Buccaneer start: (self tlsOptions: options) handler: [:ex |
-      HttpExchangeAdapter serve: ex handler: h
-    ]) unwrap
+    (Buccaneer
+      start: (self tlsOptions: options)
+      handler: [:ex | HttpExchangeAdapter serve: ex handler: h]) unwrap
 
   class tlsOptions: options :: Dictionary -> Dictionary =>
     #{
@@ -97,7 +77,8 @@ sealed typed Object subclass: HttpNode
       #certfile => "test/fixtures/cert.pem",
       #keyfile => "test/fixtures/key.pem",
       #startupLog => false
-    } merge: options
+    }
+      merge: options
 
   /// Buccaneer standalone with `options` (`Buccaneer start:` options;
   /// `#tls => true` serves https with the test certificate).
@@ -115,36 +96,19 @@ sealed typed Object subclass: HttpNode
     octets := #({"content-type", "application/octet-stream"})
     [:ex :: Exchange |
       ex path match: [
-        "/echo" -> ex
-          sendResp: 200
-          headers: octets
-          body: (ex readAll: 8000000) unwrap;
-        "/echo_raw" -> ex
-          sendResp: 200
-          headers: octets
-          body: (ex readAll: 8000000) unwrap;
+        "/echo" -> ex sendResp: 200 headers: octets body: (ex readAll: 8000000) unwrap;
+        "/echo_raw" -> ex sendResp: 200 headers: octets body: (ex readAll: 8000000) unwrap;
         "/chunked" -> [
           _ := ex sendChunked: 200 headers: octets
           16 timesRepeat: [ex chunk: piece]
         ] value;
-        "/file" -> ex
-          sendFile: 200
-          headers: octets
-          path: path
-          offset: 0
-          length: #all;
+        "/file" -> ex sendFile: 200 headers: octets path: path offset: 0 length: #all;
         "/ws" -> ex upgradeToWebSocket: BenchSock new options: #{};
         "/slow" -> [
           Timer sleep: 1000
-          ex
-            sendResp: 200
-            headers: text
-            body: "hello world"
+          ex sendResp: 200 headers: text body: "hello world"
         ] value;
-        _ -> ex
-          sendResp: 200
-          headers: text
-          body: "hello world"
+        _ -> ex sendResp: 200 headers: text body: "hello world"
       ]
     ]
 
@@ -156,5 +120,4 @@ sealed typed Object subclass: HttpNode
     ]
     port
 
-  class stop: srv :: ServerSupervisor timeout: ms :: Integer -> Object =>
-    srv stop: ms
+  class stop: srv :: ServerSupervisor timeout: ms :: Integer -> Object => srv stop: ms

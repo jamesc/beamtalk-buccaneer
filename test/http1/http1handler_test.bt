@@ -14,8 +14,7 @@ TestCase subclass: HTTP1HandlerTest
       baseline: (ProcessDictionary keys)
       connData: {false, {127, 0, 0, 1}}
 
-  configWith: handler -> BuccaneerConfig =>
-    BuccaneerConfig from: #{#handler => handler}
+  configWith: handler -> BuccaneerConfig => BuccaneerConfig from: #{#handler => handler}
 
   stateOf: result -> HTTP1Handler =>
     result state match: [
@@ -31,16 +30,10 @@ TestCase subclass: HTTP1HandlerTest
     h := self handlerWith: config handler: handler
     {(h serve: (Binary fromBytes: #()) socket: (pair at: 1)), pair}
 
-  getHead =>
-    "GET /hello HTTP/1.1" ++ self nl ++ "host: example.com" ++ self nl ++ self nl
+  getHead => "GET /hello HTTP/1.1" ++ self nl ++ "host: example.com" ++ self nl ++ self nl
 
   testServeOk =>
-    handler := [:ex |
-      ex
-        sendResp: 200
-        headers: #()
-        body: "hi"
-    ]
+    handler := [:ex | ex sendResp: 200 headers: #() body: "hi"]
     {result, pair} := self serveHead: self getHead handler: handler
     self assert: result kind equals: #continue
     self assert: (self stateOf: result) requestsProcessed equals: 1
@@ -49,14 +42,8 @@ TestCase subclass: HTTP1HandlerTest
     Loopback close: pair
 
   testServePipelined =>
-    both := self getHead
-      ++ ("GET /second HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ self nl)
-    handler := [:ex |
-      ex
-        sendResp: 200
-        headers: #()
-        body: ex path
-    ]
+    both := self getHead ++ ("GET /second HTTP/1.1" ++ self nl ++ "host: x" ++ self nl ++ self nl)
+    handler := [:ex | ex sendResp: 200 headers: #() body: ex path]
     {result, pair} := self serveHead: both handler: handler
     self assert: result kind equals: #continue
     self assert: (self stateOf: result) requestsProcessed equals: 2
@@ -65,34 +52,22 @@ TestCase subclass: HTTP1HandlerTest
     Loopback close: pair
 
   testServeErrorCloses =>
-    {result, pair} := self
+    {
+      result,
+      pair
+    } := self
       serveHead: "GARBAGE" ++ self nl ++ self nl
-      handler: [:ex |
-        ex
-          sendResp: 200
-          headers: #()
-          body: ""
-      ]
+      handler: [:ex | ex sendResp: 200 headers: #() body: ""]
     self assert: result kind equals: #close
     resp := Loopback responseOf: pair body: 0
     self assert: (resp startsWith: "HTTP/1.0 400 Bad Request")
     Loopback close: pair
 
   testMaxRequestsClosesAfterResponse =>
-    config := BuccaneerConfig from: #{
-      #handler => [:ex | ex],
-      #http1 => #{#maxRequests => 1}
-    }
+    config := BuccaneerConfig from: #{#handler => [:ex | ex], #http1 => #{#maxRequests => 1}}
     pair := Loopback pairWithReadTimeout: 5000
     (Erlang gen_tcp) send: (pair at: 2) with: self getHead
-    h := self
-      handlerWith: config
-      handler: [:ex |
-        ex
-          sendResp: 200
-          headers: #()
-          body: "hi"
-      ]
+    h := self handlerWith: config handler: [:ex | ex sendResp: 200 headers: #() body: "hi"]
     result := h serve: (Binary fromBytes: #()) socket: (pair at: 1)
     self assert: result kind equals: #close
     resp := Loopback responseOf: pair body: 2
@@ -100,36 +75,29 @@ TestCase subclass: HTTP1HandlerTest
     Loopback close: pair
 
   testHttp10Closes =>
-    {result, pair} := self
+    {
+      result,
+      pair
+    } := self
       serveHead: "GET / HTTP/1.0" ++ self nl ++ self nl
-      handler: [:ex |
-        ex
-          sendResp: 200
-          headers: #()
-          body: ""
-      ]
+      handler: [:ex | ex sendResp: 200 headers: #() body: ""]
     self assert: result kind equals: #close
     resp := Loopback responseOf: pair body: 0
     self assert: (resp startsWith: "HTTP/1.0 200 OK")
     Loopback close: pair
 
   testClearsDictionary =>
-    {result, pair} := self
-      serveHead: self getHead
-      handler: [:ex |
-        ex
-          sendResp: 200
-          headers: #()
-          body: ""
-      ]
+    {
+      result,
+      pair
+    } := self serveHead: self getHead handler: [:ex | ex sendResp: 200 headers: #() body: ""]
     self assert: result kind equals: #continue
-    left := (ProcessDictionary keys)
-      select: [:k |
-        k match: [
-          t :: Tuple -> (t at: 1) =:= #buccaneer_exchange;
-          _ -> false
-        ]
+    left := (ProcessDictionary keys) select: [:k |
+      k match: [
+        t :: Tuple -> (t at: 1) =:= #buccaneer_exchange;
+        _ -> false
       ]
+    ]
     self assert: left equals: #()
     self assert: (ProcessDictionary at: HTTP1Socket sentKey) isNil
     Loopback close: pair
@@ -154,7 +122,9 @@ TestCase subclass: HTTP1HandlerTest
     self assert: (ProcessDictionary at: {#bt4982Tuple, 3}) isNil
     self assert: (ProcessDictionary at: HTTP1Socket sentKey) isNil
     self assert: (ProcessDictionary at: {#catalina_exception_emitted, 4}) equals: true
-    self assert: (ProcessDictionary at: {#beamtalk_primitive, #tagged_class_dispatch, #Bt4982Class}) equals: 5
+    self
+      assert: (ProcessDictionary at: {#beamtalk_primitive, #tagged_class_dispatch, #Bt4982Class})
+      equals: 5
     ProcessDictionary erase: #bt4982Kept
     ProcessDictionary erase: {#catalina_exception_emitted, 4}
     ProcessDictionary erase: {#beamtalk_primitive, #tagged_class_dispatch, #Bt4982Class}
@@ -163,13 +133,13 @@ TestCase subclass: HTTP1HandlerTest
   /// leftover is routed to the next request (a 400 here), not mistaken for
   /// an empty buffer.
   testServePipelinedNonUtf8Tail =>
-    handler := [:ex |
-      ex
-        sendResp: 200
-        headers: #()
-        body: ""
-    ]
-    {result, pair} := self serveHead: #(self getHead, (Binary fromBytes: #(255, 254, 13, 10, 13, 10))) handler: handler
+    handler := [:ex | ex sendResp: 200 headers: #() body: ""]
+    {
+      result,
+      pair
+    } := self
+      serveHead: #(self getHead, (Binary fromBytes: #(255, 254, 13, 10, 13, 10)))
+      handler: handler
     self assert: result kind equals: #close
     Loopback close: pair
 
@@ -177,10 +147,7 @@ TestCase subclass: HTTP1HandlerTest
     config := BuccaneerConfig from: #{#handler => [:ex | ex]}
     h := self handlerWith: config handler: [:ex | ex]
     self deny: h closeAfterResponse
-    one := BuccaneerConfig from: #{
-      #handler => [:ex | ex],
-      #http1 => #{#maxRequests => 2}
-    }
+    one := BuccaneerConfig from: #{#handler => [:ex | ex], #http1 => #{#maxRequests => 2}}
     h1 := (self handlerWith: one handler: [:ex | ex]) withRequestsProcessed: 1
     self assert: h1 closeAfterResponse
     h0 := self handlerWith: one handler: [:ex | ex]

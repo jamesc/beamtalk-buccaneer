@@ -20,9 +20,7 @@ sealed typed Value subclass: WebSocketProtocol
     full := self buffer concat: data
     base := self withBuffer: ""
     running := base started ifTrue: [base] ifFalse: [base start: sock]
-    running connection connState =:= #open ifFalse: [
-      ^HandlerResult close: running
-    ]
+    running connection connState =:= #open ifFalse: [^HandlerResult close: running]
     running pop: (running extractor pushData: full) socket: sock
 
   /// Run the WebSock init callback. Answers the started protocol; a

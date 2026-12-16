@@ -23,19 +23,21 @@ typed Object subclass: StreamProcess
   /// Spawn a monitored stream process running the pipeline on
   /// transport; answers {pid, monitorRef}. The monitor is the caller's
   /// (the connection's), set atomically with the spawn.
-  class sealed spawnFor: transport :: HTTP2Stream handler: handler :: ExchangeHandlerLike config: config :: BuccaneerConfig connData: connData :: Tuple(Boolean, Tuple | Symbol) span: span :: CatalinaTelemetry | Nil -> Tuple =>
-    Erlang erlang
-      spawn_monitor: [
-        StreamProcess
-          run: transport
-          handler: handler
-          config: config
-          connData: connData
-          span: span
-      ]
+  class sealed spawnFor: transport :: HTTP2Stream
+    handler: handler :: ExchangeHandlerLike
+    config: config :: BuccaneerConfig
+    connData: connData :: Tuple(Boolean, Tuple | Symbol)
+    span: span :: CatalinaTelemetry | Nil -> Tuple =>
+    Erlang erlang spawn_monitor: [
+      StreamProcess run: transport handler: handler config: config connData: connData span: span
+    ]
 
   /// The stream process body: mark the process, run the pipeline.
-  class sealed run: transport :: HTTP2Stream handler: handler :: ExchangeHandlerLike config: config :: BuccaneerConfig connData: connData :: Tuple(Boolean, Tuple | Symbol) span: span :: CatalinaTelemetry | Nil -> Nil =>
+  class sealed run: transport :: HTTP2Stream
+    handler: handler :: ExchangeHandlerLike
+    config: config :: BuccaneerConfig
+    connData: connData :: Tuple(Boolean, Tuple | Symbol)
+    span: span :: CatalinaTelemetry | Nil -> Nil =>
     ProcessDictionary at: StreamProcess markerKey put: true
     [
       Pipeline
@@ -44,7 +46,9 @@ typed Object subclass: StreamProcess
         connectionSpan: span
         connData: connData
         options: config
-    ] on: Exception do: [:e :: Exception | nil]
+    ]
+      on: Exception
+      do: [:e :: Exception | nil]
     nil
 
   /// The process-dictionary key that marks a stream process.

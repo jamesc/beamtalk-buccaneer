@@ -17,7 +17,9 @@ TestCase subclass: ServerSocketTest
 
   /// A port nothing is listening on: bind port 0, read it, close.
   freePort =>
-    probe := ((Erlang gen_tcp) listen: 0 with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}})) unwrap
+    probe := ((Erlang gen_tcp)
+      listen: 0
+      with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}})) unwrap
     port := ((Erlang inet) port: probe) unwrap
     (Erlang gen_tcp) close: probe
     port
@@ -25,11 +27,10 @@ TestCase subclass: ServerSocketTest
   /// A UDP socket whose peer is 127.0.0.1:`peerPort`, with a distinct
   /// `buffer`, so `inet:peername/1` on it equals the client's address.
   decoyPeeredAt: peerPort =>
-    sock := ((Erlang gen_udp) open: 0 with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}}, {#buffer, 9216})) unwrap
-    ((Erlang gen_udp)
-      connect: sock
-      with: {127, 0, 0, 1}
-      with: peerPort) unwrap
+    sock := ((Erlang gen_udp)
+      open: 0
+      with: #(#binary, {#active, false}, {#ip, {127, 0, 0, 1}}, {#buffer, 9216})) unwrap
+    ((Erlang gen_udp) connect: sock with: {127, 0, 0, 1} with: peerPort) unwrap
     sock
 
   /// A TCP client to `port`, from local port `localPort` (0: any).
@@ -48,12 +49,7 @@ TestCase subclass: ServerSocketTest
   scenario: decoyFirst =>
     srv := (Buccaneer
       start: #{#port => 0}
-      handler: [:ex |
-        ex
-          sendResp: 200
-          headers: #()
-          body: "ok"
-      ]) unwrap
+      handler: [:ex | ex sendResp: 200 headers: #() body: "ok"]) unwrap
     decoy := nil
     client := nil
     decoyFirst

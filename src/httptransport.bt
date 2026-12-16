@@ -24,7 +24,9 @@ Protocol define: HTTPTransport
   readData: options :: Dictionary(Symbol, Object) -> Tuple(Symbol, Binary, HTTPTransport)
 
   /// The response head; answers the next transport.
-  sendHeaders: status :: Integer headers: headers :: HttpHeaders disposition: disposition :: BodyDisposition -> Object
+  sendHeaders: status :: Integer
+    headers: headers :: HttpHeaders
+    disposition: disposition :: BodyDisposition -> Object
 
   /// Response data; answers the next transport.
   sendData: data :: Object end: endRequest :: Boolean -> Object

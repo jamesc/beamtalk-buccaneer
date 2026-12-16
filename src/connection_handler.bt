@@ -52,7 +52,15 @@ typed Handler subclass: ConnectionHandler
     data isEmpty ifTrue: [^HandlerResult continue: http1]
     http1 serveBuffered: sock
 
-  handleData: data :: Binary socket: sock :: Socket state: st :: Object -> HandlerResult =>
+  /// Catalina declares `data` as `Object` (a list-mode socket delivers a
+  /// list); Buccaneer's sockets are binary, so anything else closes.
+  handleData: data :: Object socket: sock :: Socket state: st :: Object -> HandlerResult =>
+    data match: [
+      bytes :: Binary -> self handleBytes: bytes socket: sock state: st;
+      _ -> HandlerResult close: st
+    ]
+
+  handleBytes: data :: Binary socket: sock :: Socket state: st :: Object -> HandlerResult =>
     ReadBuffer note: data size socket: sock
     st match: [
       h :: HTTP1Handler -> h serve: data socket: sock;

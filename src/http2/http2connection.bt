@@ -263,10 +263,11 @@ sealed typed Value subclass: HTTP2Connection
   /// windows from the negotiated settings.
   withStreamOpened: sid :: Integer -> HTTP2Connection =>
     send := self remoteSettings initialWindowSize
-    ((self withStreamSendWindows: (self streamSendWindows at: sid put: send)) withStreamRecvWindows: (self streamRecvWindows
-      at: sid
-      put: (self localSettings initialWindowSize)
-    )
+    ((self withStreamSendWindows: (self streamSendWindows at: sid put: send))
+      withStreamRecvWindows: (self streamRecvWindows
+        at: sid
+        put: (self localSettings initialWindowSize)
+      )
     )
 
   /// Forget a stream's windows, buffers and parked readers.

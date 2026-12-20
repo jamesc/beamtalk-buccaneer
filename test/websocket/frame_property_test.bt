@@ -1,0 +1,78 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Properties of the WebSocket `Frame` codec (ADR 0163): what a server
+/// serializes, a client's masked copy of it deserializes back to, and the
+/// header scan never reads a frame out of a header it has only part of.
+/// The generators are in `test/fixtures/buccaneer_arbitrary.bt`.
+TestCase subclass: FramePropertyTest
+
+  /// The client's copy of a server frame: the mask bit set, the masking key
+  /// after the length bytes, and the payload masked with it (RFC 6455 §5.3).
+  clientCopy: wire :: Binary mask: mask :: Binary -> Binary =>
+    second := wire byteAt: 1
+    lengthBytes := (second bitAnd: 127) match: [
+      126 -> 2;
+      127 -> 8;
+      _ -> 0
+    ]
+    headerSize := 2 + lengthBytes
+    payload := wire part: headerSize size: wire size - headerSize
+    head := (Binary fromBytes: #(wire byteAt: 0, (second bitOr: 128)))
+      concat: (wire part: 2 size: lengthBytes)
+    (head concat: mask) concat: (WebSocketOps mask: payload with: mask)
+
+  // === Properties ===
+  testServerFrameSurvivesAMaskedRoundTrip =>
+    self
+      forAll: BuccaneerArbitrary wsFrame
+      and: BuccaneerArbitrary wsMask
+      check: [:frame :mask |
+        wire := self clientCopy: (Frame serialize: frame) mask: mask
+        result := Frame deserialize: wire
+        self assert: result isOk
+        self assert: result value equals: frame
+      ]
+
+  testHeaderScanReportsTheLengths =>
+    self
+      forAll: BuccaneerArbitrary wsFrame
+      and: BuccaneerArbitrary wsMask
+      check: [:frame :mask |
+        wire := self clientCopy: (Frame serialize: frame) mask: mask
+        scanned := Frame headerAndPayloadLength: wire maxFrameSize: 0
+        scanned match: [
+          Result ok: {headerLength, payloadLength} ->
+            self assert: headerLength + payloadLength equals: wire size;
+          _ -> self fail: "the header scan did not answer the lengths"
+        ]
+      ]
+
+  testNoStrictPrefixOfAHeaderScans =>
+    self
+      forAll: BuccaneerArbitrary wsFrame
+      and: BuccaneerArbitrary wsMask
+      check: [:frame :mask |
+        wire := self clientCopy: (Frame serialize: frame) mask: mask
+        headerLength := (Frame headerAndPayloadLength: wire maxFrameSize: 0) match: [
+          Result ok: {h, _} -> h;
+          _ -> 0
+        ]
+        0
+          to: headerLength - 1
+          do: [:cut |
+            self
+              assert: (Frame headerAndPayloadLength: (wire part: 0 size: cut) maxFrameSize: 0)
+              equals: #more
+          ]
+      ]
+
+  testAFrameOverTheLimitIsRefused =>
+    self
+      forAll: BuccaneerArbitrary wsFrame
+      and: BuccaneerArbitrary wsMask
+      check: [:frame :mask |
+        wire := self clientCopy: (Frame serialize: frame) mask: mask
+        scanned := Frame headerAndPayloadLength: wire maxFrameSize: wire size - 1
+        self assert: scanned equals: (Result error: #max_frame_size_exceeded)
+      ]

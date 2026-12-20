@@ -1,0 +1,108 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Properties of chunked request-body decoding (ADR 0163): a body, chunked in
+/// any way, decodes to the same body, in one `readData:` or in many, and the
+/// bytes after the last chunk stay in the socket's buffer for the next
+/// request. The bytes are fed with `HTTP1Socket new withBuffer:`. The
+/// generators are in `test/fixtures/buccaneer_arbitrary.bt`.
+TestCase subclass: HTTP1ChunkedPropertyTest
+
+  tearDown =>
+    ProcessDictionary erase: HTTP1Socket sentKey
+    self
+
+  crlf -> Binary => Binary fromBytes: #(13, 10)
+
+  head -> Binary =>
+    Binary fromBytes: "POST /x HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n" toBytes
+
+  /// The size in hex, in the case a chunking asks for.
+  hex: n :: Integer upper: upper :: Boolean -> Binary =>
+    digits := Erlang erlang integer_to_binary: n with: 16
+    upper ifTrue: [digits] ifFalse: [(Erlang string) lowercase: digits]
+
+  /// `body` as chunked wire bytes, cut by `sizes` (each at least 1; what is
+  /// left after the last cut is one more chunk), ended by the zero chunk.
+  chunked: body :: Binary
+      sizes: sizes :: List(Integer)
+      upper: upper :: Boolean
+      extension: extension :: Boolean -> Binary =>
+    wire := Binary fromBytes: #()
+    offset := 0
+    remaining := sizes
+    [offset < body size] whileTrue: [
+      want := remaining isEmpty ifTrue: [body size - offset] ifFalse: [remaining first]
+      remaining := remaining isEmpty ifTrue: [#()] ifFalse: [remaining rest]
+      take := want < (body size - offset) ifTrue: [want] ifFalse: [body size - offset]
+      line := self hex: take upper: upper
+      extension ifTrue: [line := line concat: ";name=value"]
+      wire := (((wire concat: line) concat: self crlf) concat: (body part: offset size: take))
+        concat: self crlf
+      offset := offset + take
+    ]
+    ((wire concat: "0") concat: self crlf) concat: self crlf
+
+  /// The request head read, so the socket is ready for `readData:`.
+  socketFor: wire :: Binary -> HTTP1Socket =>
+    {_method, _target, _headers, socket} := (HTTP1Socket new withBuffer: (self head concat: wire)
+    ) readHeaders
+    socket
+
+  // === Properties ===
+  testAnyChunkingDecodesToTheBody =>
+    self
+      forAll: BuccaneerArbitrary body
+      and: BuccaneerArbitrary chunking
+      check: [:body :chunking |
+        {sizes, upper, extension} := chunking
+        wire := self chunked: body sizes: sizes upper: upper extension: extension
+        {tag, got, socket} := (self socketFor: wire) readData: Dictionary new
+        self assert: tag equals: #ok
+        self assert: got equals: body
+        self assert: socket readState equals: #read
+      ]
+
+  testBytesAfterTheLastChunkStayInTheBuffer =>
+    self
+      forAll: (Arbitrary tuple: {
+        BuccaneerArbitrary body,
+        BuccaneerArbitrary chunking,
+        Arbitrary binaryMaxSize: 24
+      }
+      )
+      check: [:case |
+        {body, chunking, next} := case
+        {sizes, upper, extension} := chunking
+        wire := (self chunked: body sizes: sizes upper: upper extension: extension) concat: next
+        {tag, got, socket} := (self socketFor: wire) readData: Dictionary new
+        self assert: tag equals: #ok
+        self assert: got equals: body
+        self assert: socket buffer equals: next
+      ]
+
+  testReadingInPiecesDecodesToTheBody =>
+    self
+      forAll: (Arbitrary tuple: {
+        BuccaneerArbitrary body,
+        BuccaneerArbitrary chunking,
+        Arbitrary integerFrom: 1 to: 16
+      }
+      )
+      check: [:case |
+        {body, chunking, limit} := case
+        {sizes, upper, extension} := chunking
+        wire := self chunked: body sizes: sizes upper: upper extension: extension
+        socket := self socketFor: wire
+        joined := Binary fromBytes: #()
+        tag := #more
+        calls := 0
+        [tag =:= #more and: [calls < (body size + 4)]] whileTrue: [
+          {tag, part, socket} := socket readData: #{#length => limit}
+          self assert: part size <= limit
+          joined := joined concat: part
+          calls := calls + 1
+        ]
+        self assert: tag equals: #ok
+        self assert: joined equals: body
+      ]

@@ -54,6 +54,16 @@ TestCase subclass: FrameDeserializationTest
   raw: first :: Integer second: second :: Integer tail: tail :: Binary -> Binary =>
     (Binary fromBytes: #(first, second)) concat: tail
 
+  /// Found by FramePropertyTest (ADR 0163): a close frame with only a code
+  /// decoded with a String "" reason, unequal to the same frame built with
+  /// an empty Binary reason.
+  testCloseCodeOnlyHasAnEmptyBinaryReason =>
+    wire := self short: 136 length: 2 payload: (Binary fromBytes: #(3, 232))
+    result := Frame deserialize: wire
+    self
+      assert: result value
+      equals: ((ConnectionCloseFrame new withCode: 1000) withReason: (Binary fromBytes: #()))
+
   testReservedFlag1 =>
     frame := self raw: 209 second: 128 tail: (self maskBytes: self maskInt)
     result := Frame deserialize: frame

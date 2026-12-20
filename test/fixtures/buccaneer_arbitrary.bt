@@ -1,0 +1,191 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Arbitraries for the property tests (ADR 0163, decision 6: a library's
+/// domain generators live in its own `test/`). Each answers an `Arbitrary`
+/// built from the stdlib's. The simplest value of each is its first
+/// alternative, so a failing case shrinks toward the shortest payload, the
+/// lowest stream id and the first frame type.
+Object subclass: BuccaneerArbitrary
+
+  // === Shared ===
+
+  /// `n` copies of `byte` as a Binary.
+  class filled: byte :: Integer size: n :: Integer -> Binary =>
+    (Erlang binary) copy: (Binary fromBytes: #(byte)) with: n
+
+  /// A stream id: 1 to 2^31 - 1, the range of a client-initiated or any
+  /// non-connection stream.
+  class streamId -> Arbitrary(Integer) =>
+    Arbitrary integerFrom: 1 to: 2147483647
+
+  /// An unsigned 32-bit Integer.
+  class uint32 -> Arbitrary(Integer) => Arbitrary integerFrom: 0 to: 4294967295
+
+  // === HTTP/1.1 chunked bodies ===
+
+  /// A request body: 0 to 64 arbitrary bytes.
+  class body -> Arbitrary(Binary) => Arbitrary binaryMaxSize: 64
+
+  /// How a body is cut into chunks: the size of each cut, 1 to 12 bytes
+  /// (the last chunk takes what remains), the case of the hex digits, and
+  /// whether every chunk-size line carries an extension.
+  class chunking -> Arbitrary(Tuple) =>
+    Arbitrary tuple: {
+      Arbitrary listOf: (Arbitrary integerFrom: 1 to: 12) maxSize: 12,
+      Arbitrary boolean,
+      Arbitrary boolean
+    }
+
+  // === HTTP/2 ===
+
+  /// A frame payload: 0 to 40 bytes.
+  class h2Payload -> Arbitrary(Binary) => Arbitrary binaryMaxSize: 40
+
+  /// The settings an H2Settings frame can carry on the wire, each with a
+  /// value other than the protocol default (the serializer leaves defaults
+  /// out, as Bandit does).
+  class h2Settings -> Arbitrary(Dictionary) =>
+    (Arbitrary listOf: self h2Setting maxSize: 5) map: [:entries |
+      settings := #{}
+      entries do: [:entry |
+        {key, value} := entry
+        settings := settings at: key put: value
+      ]
+      settings
+    ]
+
+  /// One `{key, value}` setting, never equal to its default.
+  class h2Setting -> Arbitrary(Object) =>
+    Arbitrary oneOf: {
+      self uint32 map: [:n | {#header_table_size, n =:= 4096 ifTrue: [4097] ifFalse: [n]}],
+      self uint32 map: [:n | {#max_concurrent_streams, n}],
+      (Arbitrary integerFrom: 0 to: 2147483647)
+        map: [:n | {#initial_window_size, n =:= 65535 ifTrue: [65534] ifFalse: [n]}],
+      (Arbitrary integerFrom: 16384 to: 16777215)
+        map: [:n | {#max_frame_size, n =:= 16384 ifTrue: [16385] ifFalse: [n]}],
+      self uint32 map: [:n | {#max_header_list_size, n}]
+    }
+
+  /// Any frame the serializer writes and the deserializer reads back as the
+  /// same value, within one frame (a payload no larger than the peer's
+  /// maximum). The simplest is an empty DATA frame on stream 1.
+  class h2Frame -> Arbitrary(Object) =>
+    Arbitrary oneOf: {
+      (Arbitrary tuple: {self streamId, Arbitrary boolean, self h2Payload}) map: [:t |
+        ((H2Data new withStreamId: (t at: 1)) withEndStream: (t at: 2)) withData: (t at: 3)
+      ],
+      (Arbitrary tuple: {self streamId, Arbitrary boolean, self h2Payload}) map: [:t |
+        (((H2Headers new withStreamId: (t at: 1)) withEndStream: (t at: 2)) withEndHeaders: true)
+          withFragment: (t at: 3)
+      ],
+      (Arbitrary tuple: {
+        self streamId,
+        Arbitrary integerFrom: 0 to: 2147483647,
+        Arbitrary integerFrom: 0 to: 255
+      }
+      )
+        map: [:t |
+          ((H2Priority new withStreamId: (t at: 1)) withDependentStreamId: (t at: 2))
+            withWeight: (t at: 3)
+        ],
+      (Arbitrary tuple: {self streamId, self uint32})
+        map: [:t | (H2RstStream new withStreamId: (t at: 1)) withErrorCode: (t at: 2)],
+      self h2Settings map: [:s | (H2Settings new withAck: false) withSettings: s],
+      (Arbitrary constant: ((H2Settings new withAck: true) withSettings: #{})),
+      (Arbitrary tuple: {Arbitrary boolean, Arbitrary binaryMaxSize: 8})
+        map: [:t | (H2Ping new withAck: (t at: 1)) withPayload: (self pad8: (t at: 2))],
+      (Arbitrary tuple: {Arbitrary integerFrom: 0 to: 2147483647, self uint32, self h2Payload})
+        map: [:t |
+          (((H2Goaway new withLastStreamId: (t at: 1)) withErrorCode: (t at: 2))
+            withDebugData: (t at: 3)
+          )
+        ],
+      (Arbitrary tuple: {
+        Arbitrary integerFrom: 0 to: 2147483647,
+        Arbitrary integerFrom: 1 to: 2147483647
+      }
+      )
+        map: [:t | (H2WindowUpdate new withStreamId: (t at: 1)) withSizeIncrement: (t at: 2)],
+      (Arbitrary tuple: {self streamId, self h2Payload}) map: [:t |
+        ((H2Continuation new withStreamId: (t at: 1)) withEndHeaders: true) withFragment: (t at: 2)
+      ],
+      (Arbitrary tuple: {
+        Arbitrary integerFrom: 10 to: 255,
+        Arbitrary integerFrom: 0 to: 255,
+        Arbitrary integerFrom: 0 to: 2147483647,
+        self h2Payload
+      }
+      )
+        map: [:t |
+          (((H2Unknown new withFrameType: (t at: 1)) withFlags: (t at: 2)) withStreamId: (t at: 3))
+            withPayload: (t at: 4)
+        ]
+    }
+
+  /// `bytes` padded with zeros, or cut, to exactly 8 bytes.
+  class pad8: bytes :: Binary -> Binary =>
+    bytes size >= 8 ifTrue: [^bytes part: 0 size: 8]
+    bytes concat: (self filled: 0 size: 8 - bytes size)
+
+  /// The peer's maximum frame size for the splitting properties: small, so
+  /// a short payload is cut into several frames.
+  class h2SmallMax -> Arbitrary(Integer) => Arbitrary integerFrom: 1 to: 16
+
+  /// A payload long enough to need several frames at `h2SmallMax`.
+  class h2LongPayload -> Arbitrary(Binary) => Arbitrary binaryMaxSize: 80
+
+  // === WebSocket ===
+
+  /// A payload of every length class the header has: 0 to 125 bytes (7-bit
+  /// length), 126 to 400 (16-bit), and now and then 65536 to 65600 (64-bit).
+  class wsPayload -> Arbitrary(Object) =>
+    Arbitrary frequency: {
+      {16, Arbitrary binaryMaxSize: 125},
+      {
+        3,
+        (Arbitrary tuple: {Arbitrary byte, Arbitrary integerFrom: 126 to: 400})
+          map: [:t | self filled: (t at: 1) size: (t at: 2)]
+      },
+      {
+        1,
+        (Arbitrary tuple: {Arbitrary byte, Arbitrary integerFrom: 65536 to: 65600})
+          map: [:t | self filled: (t at: 1) size: (t at: 2)]
+      }
+    }
+
+  /// A payload of a control frame: 0 to 125 bytes.
+  class wsControlPayload -> Arbitrary(Binary) => Arbitrary binaryMaxSize: 125
+
+  /// A close frame: no code and no reason, or a code and a reason of up to
+  /// 123 printable ASCII characters (valid UTF-8 by construction).
+  class wsClose -> Arbitrary(Object) =>
+    Arbitrary oneOf: {
+      Arbitrary constant: ConnectionCloseFrame new,
+      (Arbitrary tuple: {Arbitrary integerFrom: 1000 to: 4999, Arbitrary asciiStringMaxSize: 123})
+        map: [:t |
+          (ConnectionCloseFrame new withCode: (t at: 1))
+            withReason: (Binary fromBytes: (t at: 2) toBytes)
+        ]
+    }
+
+  /// Any frame a server writes and a client's masked copy of it decodes
+  /// back to: text, binary, continuation, ping, pong and close.
+  class wsFrame -> Arbitrary(Object) =>
+    Arbitrary oneOf: {
+      (Arbitrary tuple: {Arbitrary boolean, Arbitrary boolean, self wsPayload}) map: [:t |
+        ((TextFrame new withFin: (t at: 1)) withCompressed: (t at: 2)) withData: (t at: 3)
+      ],
+      (Arbitrary tuple: {Arbitrary boolean, Arbitrary boolean, self wsPayload}) map: [:t |
+        ((BinaryFrame new withFin: (t at: 1)) withCompressed: (t at: 2)) withData: (t at: 3)
+      ],
+      (Arbitrary tuple: {Arbitrary boolean, self wsPayload})
+        map: [:t | (ContinuationFrame new withFin: (t at: 1)) withData: (t at: 2)],
+      self wsControlPayload map: [:d | PingFrame new withData: d],
+      self wsControlPayload map: [:d | PongFrame new withData: d],
+      self wsClose
+    }
+
+  /// A four-byte masking key.
+  class wsMask -> Arbitrary(Binary) =>
+    (Arbitrary listOf: Arbitrary byte minSize: 4 maxSize: 4) map: [:bytes | Binary fromBytes: bytes]

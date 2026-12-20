@@ -1,0 +1,118 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Properties of the `H2Frame` codec (ADR 0163): serialize then deserialize
+/// answers the frame, a frame is never read out of a part of its bytes, and
+/// DATA and HEADERS cut to the peer's maximum frame size join back into what
+/// they were. The generators are in `test/fixtures/buccaneer_arbitrary.bt`.
+TestCase subclass: H2FramePropertyTest
+
+  maxSize => 16384
+
+  /// Every frame in `wire`, in order, as a List of the deserialized frames.
+  framesIn: wire :: Binary max: max :: Integer -> List =>
+    frames := #()
+    rest := wire
+    [rest size > 0] whileTrue: [
+      {parsed, tail} := H2Frame deserialize: rest maxFrameSize: max
+      {tag, frame} := parsed
+      self assert: tag equals: #ok
+      frames := frames ++ #(frame)
+      rest := tail
+    ]
+    frames
+
+  // === Round trips ===
+  testSerializedFrameDeserializesToTheSameFrame =>
+    self
+      forAll: BuccaneerArbitrary h2Frame
+      check: [:frame |
+        wire := H2Frame serialize: frame maxFrameSize: self maxSize
+        self
+          assert: (H2Frame deserialize: wire maxFrameSize: self maxSize)
+          equals: {{#ok, frame}, (Binary fromBytes: #())}
+      ]
+
+  testBytesAfterAFrameComeBackAsTheRest =>
+    self
+      forAll: BuccaneerArbitrary h2Frame
+      and: (Arbitrary binaryMaxSize: 12)
+      check: [:frame :extra |
+        wire := (H2Frame serialize: frame maxFrameSize: self maxSize) concat: extra
+        self
+          assert: (H2Frame deserialize: wire maxFrameSize: self maxSize)
+          equals: {{#ok, frame}, extra}
+      ]
+
+  testEveryStrictPrefixAsksForMore =>
+    self
+      forAll: BuccaneerArbitrary h2Frame
+      check: [:frame |
+        wire := H2Frame serialize: frame maxFrameSize: self maxSize
+        self assert: (H2Frame deserialize: (wire part: 0 size: 0) maxFrameSize: self maxSize) isNil
+        1
+          to: wire size - 1
+          do: [:cut |
+            prefix := wire part: 0 size: cut
+            self
+              assert: (H2Frame deserialize: prefix maxFrameSize: self maxSize)
+              equals: {{#more, prefix}, (Binary fromBytes: #())}
+          ]
+      ]
+
+  testTwoFramesInOneBufferDeserializeInOrder =>
+    self
+      forAll: BuccaneerArbitrary h2Frame
+      and: BuccaneerArbitrary h2Frame
+      check: [:first :second |
+        wire := (H2Frame serialize: first maxFrameSize: self maxSize)
+          concat: (H2Frame serialize: second maxFrameSize: self maxSize)
+        self assert: (self framesIn: wire max: self maxSize) equals: #(first, second)
+      ]
+
+  // === Frames cut to the peer's maximum ===
+  testDataCutToTheMaximumJoinsBack =>
+    self
+      forAll: (Arbitrary tuple: {
+        BuccaneerArbitrary streamId,
+        BuccaneerArbitrary h2LongPayload,
+        BuccaneerArbitrary h2SmallMax
+      }
+      )
+      check: [:case |
+        {streamId, data, max} := case
+        frame := (H2Data new withStreamId: streamId) withData: data
+        framed := H2Frame serialize: (frame withEndStream: true) maxFrameSize: max
+        frames := self framesIn: framed max: max
+        joined := frames inject: (Binary fromBytes: #()) into: [:acc :f | acc concat: f data]
+        self assert: joined equals: data
+        self assert: (frames allSatisfy: [:f | f data size <= max])
+        self assert: (frames allSatisfy: [:f | f streamId =:= streamId])
+        self
+          assert: (frames collect: [:f | f endStream])
+          equals: (frames collect: [:f | f =:= frames last])
+      ]
+
+  testHeadersCutToTheMaximumJoinBackThroughContinuations =>
+    self
+      forAll: (Arbitrary tuple: {
+        BuccaneerArbitrary streamId,
+        BuccaneerArbitrary h2LongPayload,
+        BuccaneerArbitrary h2SmallMax
+      }
+      )
+      check: [:case |
+        {streamId, fragment, max} := case
+        frame := (((H2Headers new withStreamId: streamId) withEndStream: true) withEndHeaders: true)
+          withFragment: fragment
+        frames := self framesIn: (H2Frame serialize: frame maxFrameSize: max) max: max
+        joined := frames inject: (Binary fromBytes: #()) into: [:acc :f | acc concat: f fragment]
+        self assert: joined equals: fragment
+        self assert: frames first class equals: H2Headers
+        self assert: (frames rest allSatisfy: [:f | f class =:= H2Continuation])
+        self assert: (frames allSatisfy: [:f | f fragment size <= max])
+        self assert: (frames allSatisfy: [:f | f streamId =:= streamId])
+        self
+          assert: (frames collect: [:f | f endHeaders])
+          equals: (frames collect: [:f | f =:= frames last])
+      ]

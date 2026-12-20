@@ -6,4 +6,4 @@
 /// code alone. Never fragmented, never compressed.
 sealed typed Value subclass: ConnectionCloseFrame
   field: code :: Integer | Nil = nil
-  field: reason :: Binary = ""
+  field: reason :: Binary = Binary fromBytes: #()

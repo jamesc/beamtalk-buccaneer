@@ -10,7 +10,7 @@ TestCase subclass: H2FramePropertyTest
   maxSize => 16384
 
   /// Every frame in `wire`, in order, as a List of the deserialized frames.
-  framesIn: wire :: Binary max: max :: Integer -> List =>
+  framesIn: wire :: Binary max: max :: Integer -> List(Dynamic) =>
     frames := #()
     rest := wire
     [rest size > 0] whileTrue: [

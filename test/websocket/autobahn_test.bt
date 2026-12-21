@@ -93,7 +93,7 @@ TestCase subclass: AutobahnTest
   /// every case group, the compression groups per sub-group (each
   /// peaks near 5.5 GiB where 12.* together passes 10 GiB). Together
   /// these match exactly the cases "*" matches (517: groups 8 and 11 do not exist).
-  batches -> List =>
+  batches -> List(List(String)) =>
     v := (Erlang os) getenv: "AUTOBAHN_CASES"
     v match: [
       s :: String -> #(s split: ",");

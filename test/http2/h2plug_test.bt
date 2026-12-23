@@ -794,3 +794,74 @@ TestCase subclass: H2PlugTest
     self assert: (body asStringUnchecked) equals: "hi"
     H2Client closeTls: sock
     self assert: (srv stop: 5000) isOk
+
+  // ===== readAll: over several DATA frames (BT-7049) =====
+
+  /// `n` bytes.
+  bytesOf: n :: Integer -> Binary =>
+    bytes := Binary fromBytes: #(120)
+    [bytes size < n] whileTrue: [bytes := bytes concat: bytes]
+    bytes part: 0 size: n
+
+  /// A server answering the size `readAll: limit` read, or its error.
+  readAllServer: limit :: Integer =>
+    (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex |
+        answer := (ex readAll: limit) match: [
+          Result ok: body -> body size printString;
+          Result error: e -> e printString
+        ]
+        ex sendResp: 200 headers: #() body: answer
+      ]
+    }
+    ) unwrap
+
+  /// What a `readAll: limit` server answers to a POST of `n` bytes, which
+  /// the client sends as DATA frames of at most 16384.
+  answerTo: n :: Integer limit: limit :: Integer =>
+    srv := self readAllServer: limit
+    {sock, enc, dec} := H2Client open: (self portOf: srv)
+    {_status, _c, body, _e, _d} := self
+      post: sock
+      body: (self bytesOf: n)
+      path: "/up"
+      authority: "x"
+      enc: enc
+      dec: dec
+    H2Client close: sock
+    self assert: (srv stop: 5000) isOk
+    body asStringUnchecked
+
+  testReadAllOfOneFrame =>
+    self assert: (self answerTo: 16384 limit: 8000000) equals: "16384"
+
+  testReadAllOfTwoFrames =>
+    self assert: (self answerTo: 16385 limit: 8000000) equals: "16385"
+
+  testReadAllOfSeveralFrames =>
+    self assert: (self answerTo: 32768 limit: 8000000) equals: "32768"
+
+  testReadAllOfFiveMegabytes =>
+    self assert: (self answerTo: 5000000 limit: 8000000) equals: "5000000"
+
+  testReadAllAtTheLimit =>
+    self assert: (self answerTo: 32768 limit: 32768) equals: "32768"
+
+  testReadAllOneByteOverTheLimit =>
+    self assert: (self answerTo: 32769 limit: 32768) equals: "#body_too_large"
+
+  /// The answer comes although the client never ends the body.
+  testReadAllStopsOnceOverTheLimit =>
+    srv := self readAllServer: 20000
+    {sock, enc, dec} := H2Client open: (self portOf: srv)
+    {frag, _enc} := H2Client
+      encode: #({":method", "POST"}, {":scheme", "http"}, {":path", "/up"}, {":authority", "x"})
+      table: enc
+    H2Client sendFrame: sock frame: (H2Client headersFrame: 1 hbf: frag endStream: false)
+    data := H2Data new withStreamId: 1
+    H2Client sendFrame: sock frame: (data withData: (self bytesOf: 40000))
+    {_status, _c, body, _d} := self readFull: sock dec: dec
+    self assert: body asStringUnchecked equals: "#body_too_large"
+    H2Client close: sock
+    self assert: (srv stop: 5000) isOk

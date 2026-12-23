@@ -149,16 +149,20 @@ sealed typed Value subclass: Exchange
   /// drain) can skip that when this answers true.
   bodyComplete -> Boolean => self load transport bodyComplete
 
-  /// The rest of the body in one read, or error: #body_too_large when it
-  /// is longer than maxBytes.
+  /// The rest of the body, or error: #body_too_large when it is longer
+  /// than maxBytes. It reads part by part to the end (over HTTP/2 a part is
+  /// what has arrived so far), and stops at the first byte over the limit.
   readAll: maxBytes :: Integer -> Result(Binary, Object) =>
-    read := self readBody: #{#length => maxBytes}
-    read isError
-      ifTrue: [Result error: read error]
-      ifFalse: [
-        part := read value
-        part done ifTrue: [Result ok: part data] ifFalse: [Result error: #body_too_large]
-      ]
+    parts := Binary fromBytes: #()
+    [true] whileTrue: [
+      // One byte more than is left, so that a longer body shows itself.
+      read := self readBody: #{#length => maxBytes - parts size + 1}
+      read isError ifTrue: [^Result error: read error]
+      part := read value
+      parts size + part data size > maxBytes ifTrue: [^Result error: #body_too_large]
+      parts := parts size =:= 0 ifTrue: [part data] ifFalse: [parts concat: part data]
+      part done ifTrue: [^Result ok: parts]
+    ]
 
   // === The response ===
 

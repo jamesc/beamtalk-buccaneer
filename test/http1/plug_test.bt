@@ -151,6 +151,31 @@ TestCase subclass: PlugTest
     self assert: (resp endsWith: "err:#body_too_large")
     self assert: (srv stop: 5000) isOk
 
+  /// A body of exactly the limit is not too large, chunked or with a length.
+  testReadAllAtTheLimit =>
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex |
+        r := ex readAll: 5
+        ex
+          sendResp: 200
+          headers: #()
+          body: (r isError ifTrue: ["err:" ++ r error printString] ifFalse: ["ok:5"])
+      ]
+    }
+    ) unwrap
+    sized := self
+      scenario: (self portOf: srv)
+      request: "POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\n\r\nhello"
+      body: 4
+    self assert: (sized endsWith: "ok:5")
+    chunked := self
+      scenario: (self portOf: srv)
+      request: "POST / HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n3\r\nhel\r\n2\r\nlo\r\n0\r\n\r\n"
+      body: 4
+    self assert: (chunked endsWith: "ok:5")
+    self assert: (srv stop: 5000) isOk
+
   testSslDataNotSecure =>
     srv := (Buccaneer start: #{
       #port => 0,

@@ -665,7 +665,7 @@ typed Object subclass: H2Frame
       5 ->
         (value < 16384 or: [value > 16777215])
           ifTrue: [
-            {{#error, HTTP2Errors frameSizeError, "Invalid max_frame_size (RFC9113§6.5)"}, rest}
+            {{#error, HTTP2Errors protocolError, "Invalid max_frame_size (RFC9113§6.5)"}, rest}
           ]
           ifFalse: [
             self withSettingParams: tail acc: (acc at: #max_frame_size put: value) rest: rest

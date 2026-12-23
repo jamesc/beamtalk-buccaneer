@@ -273,6 +273,13 @@ typed Handler subclass: ConnectionHandler
       _ -> payload
     ]
 
+  /// Drop the parked data reader of a stream that stopped waiting, so
+  /// that the next data is kept for its next read.
+  h2CancelRead: sid :: Integer -> Object =>
+    {conn, _reader} := self h2Protocol connection takeDataReader: sid
+    self.userState := (self h2Protocol withConnection: conn)
+    #cancelled
+
   /// Park a data reader with the deferred reply.
   h2ParkData: sid :: Integer maxBytes: max :: Integer -> Nil =>
     tok := self deferReply

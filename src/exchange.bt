@@ -152,19 +152,31 @@ sealed typed Value subclass: Exchange
   /// The rest of the body, or error: #body_too_large when it is longer
   /// than maxBytes. It reads part by part to the end (over HTTP/2 a part is
   /// what has arrived so far), and stops at the first byte over the limit.
+  /// The whole read has one deadline, 60_000 ms: see `readAll:timeout:`.
   readAll: maxBytes :: Integer -> Result(Binary, Object) =>
-    self readAll: maxBytes after: (Binary fromBytes: #())
+    self readAll: maxBytes timeout: 60000
 
-  /// `readAll:`, with `parts` read so far.
-  internal readAll: maxBytes :: Integer after: parts :: Binary -> Result(Binary, Object) =>
+  /// `readAll:` with its own deadline. When `ms` milliseconds have passed
+  /// and the body has not ended, it answers error: #timeout, however often
+  /// the client has sent something. Each read is also held to the
+  /// transport's own read timeout, as in `readBody:`.
+  readAll: maxBytes :: Integer timeout: ms :: Integer -> Result(Binary, Object) =>
+    deadline := (Erlang erlang monotonic_time: #millisecond) + ms
+    self readAll: maxBytes until: deadline after: (Binary fromBytes: #())
+
+  /// `readAll:timeout:`, with `parts` read so far.
+  internal readAll: maxBytes :: Integer
+      until: deadline :: Integer
+      after: parts :: Binary -> Result(Binary, Object) =>
+    (Erlang erlang monotonic_time: #millisecond) >= deadline ifTrue: [^Result error: #timeout]
     // One byte more than is left, so that a longer body shows itself.
-    read := self readBody: #{#length => maxBytes - parts size + 1}
+    read := self readBody: #{#length => maxBytes - parts size + 1, #deadline => deadline}
     read isError ifTrue: [^Result error: read error]
     part := read value
     parts size + part data size > maxBytes ifTrue: [^Result error: #body_too_large]
     whole := parts size =:= 0 ifTrue: [part data] ifFalse: [parts concat: part data]
     part done ifTrue: [^Result ok: whole]
-    self readAll: maxBytes after: whole
+    self readAll: maxBytes until: deadline after: whole
 
   // === The response ===
 

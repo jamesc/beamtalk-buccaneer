@@ -865,3 +865,106 @@ TestCase subclass: H2PlugTest
     self assert: body asStringUnchecked equals: "#body_too_large"
     H2Client close: sock
     self assert: (srv stop: 5000) isOk
+
+  // ===== readAll:timeout:, one deadline for the whole body =====
+
+  /// Open a POST to a `readAll: 1000 timeout: 300` server, body still to come.
+  openUpload: srv =>
+    {sock, enc, dec} := H2Client open: (self portOf: srv)
+    {frag, _enc} := H2Client
+      encode: #({":method", "POST"}, {":scheme", "http"}, {":path", "/up"}, {":authority", "x"})
+      table: enc
+    H2Client sendFrame: sock frame: (H2Client headersFrame: 1 hbf: frag endStream: false)
+    {sock, dec}
+
+  deadlineServer =>
+    (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex |
+        answer := (ex readAll: 1000 timeout: 300) match: [
+          Result ok: body -> body size printString;
+          Result error: e -> e printString
+        ]
+        ex sendResp: 200 headers: #() body: answer
+      ]
+    }
+    ) unwrap
+
+  oneByte: sock =>
+    data := H2Data new withStreamId: 1
+    H2Client sendFrame: sock frame: (data withData: (self bytesOf: 1))
+
+  testReadAllStalledBodyTimesOut =>
+    srv := self deadlineServer
+    {sock, dec} := self openUpload: srv
+    self oneByte: sock
+    {_status, _c, body, _d} := self readFull: sock dec: dec
+    self assert: body asStringUnchecked equals: "#timeout"
+    H2Client close: sock
+    self assert: (srv stop: 5000) isOk
+
+  /// One byte every 50 ms: every `readBody:` returns in time, the whole does not.
+  trickle: sock tries: n :: Integer seen: seen :: String =>
+    (seen includesSubstring: "#timeout") ifTrue: [^true]
+    n =:= 0 ifTrue: [^false]
+    self oneByte: sock
+    ((Erlang gen_tcp) recv: sock with: 0 with: 50) match: [
+      Result ok: bytes -> self trickle: sock tries: n - 1 seen: seen ++ bytes asStringUnchecked;
+      Result error: _ -> self trickle: sock tries: n - 1 seen: seen
+    ]
+
+  testReadAllTrickledBodyTimesOut =>
+    srv := self deadlineServer
+    {sock, _dec} := self openUpload: srv
+    self assert: (self trickle: sock tries: 40 seen: "")
+    H2Client close: sock
+    self assert: (srv stop: 5000) isOk
+
+  headersFrame: sock =>
+    (H2Client recvFrame: sock) match: [
+      f :: H2Headers -> f;
+      w :: H2WindowUpdate -> self headersFrame: sock;
+      _ -> self assert: false
+    ]
+
+  /// Returns once the server has processed every frame sent so far.
+  pingPong: sock =>
+    H2Client
+      sendFrame: sock
+      frame: (H2Ping new withPayload: (Binary fromBytes: #(1, 2, 3, 4, 5, 6, 7, 8)))
+    self pong: sock
+
+  pong: sock =>
+    (H2Client recvFrame: sock) match: [
+      p :: H2Ping -> nil;
+      w :: H2WindowUpdate -> self pong: sock;
+      _ -> self assert: false
+    ]
+
+  /// The read that timed out is given up: what comes next is kept for the
+  /// next read. The latch holds that read until the data is in.
+  testReadBodyAfterATimeoutKeepsTheData =>
+    latch := Latch spawn
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex |
+        timedOut := (ex readAll: 1000 timeout: 300) isError
+        ex sendChunked: 200 headers: #()
+        latch pass
+        part := (ex readBody: #{}) unwrap
+        ex chunk: "{timedOut printString} {part data size printString}"
+      ]
+    }
+    ) unwrap
+    {sock, dec} := self openUpload: srv
+    self oneByte: sock
+    head := self headersFrame: sock
+    data := H2Data new withStreamId: 1
+    H2Client sendFrame: sock frame: ((data withData: (self bytesOf: 5)) withEndStream: true)
+    self pingPong: sock
+    latch open
+    {_status, _c, body, _d} := self responseFull: sock head: head dec: dec
+    self assert: body asStringUnchecked equals: "true 5"
+    H2Client close: sock
+    self assert: (srv stop: 5000) isOk
+    latch stop

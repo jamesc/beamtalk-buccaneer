@@ -108,6 +108,18 @@ TestCase subclass: H2FrameTest
       assert: (got at: 1)
       equals: {#error, 1, "Invalid WINDOW_UPDATE size increment (RFC9113§6.9)"}
 
+  /// SETTINGS_MAX_FRAME_SIZE outside 16384..16777215 (§6.5.2), here 16383
+  /// and 16777216.
+  testSettingsMaxFrameSizeOutOfRange =>
+    low :: Tuple := H2Frame
+      deserialize: (self bytes: #(0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 5, 0, 0, 63, 255))
+      maxFrameSize: 16384
+    self assert: (low at: 1) equals: {#error, 1, "Invalid max_frame_size (RFC9113§6.5)"}
+    high :: Tuple := H2Frame
+      deserialize: (self bytes: #(0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 5, 1, 0, 0, 0))
+      maxFrameSize: 16384
+    self assert: (high at: 1) equals: {#error, 1, "Invalid max_frame_size (RFC9113§6.5)"}
+
   testGoaway =>
     buf := self bytes: #(0, 0, 8, 7, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2)
     parsed :: Tuple := H2Frame deserialize: buf maxFrameSize: 16384

@@ -106,8 +106,14 @@ typed Handler subclass: ConnectionHandler
     self userState match: [
       h :: HTTP1Handler -> self logUnknown: msg config: h config;
       p :: WebSocketProtocol -> self userInfo: msg protocol: p;
-      proto :: HTTP2Protocol -> self h2Info: msg state: proto;
+      proto :: HTTP2Protocol -> self h2Message: msg state: proto;
       _ -> nil
+    ]
+
+  h2Message: msg :: Object state: proto :: HTTP2Protocol -> Object =>
+    msg match: [
+      {#h2ReadExpiry, sid, tok} -> self h2ExpireRead: sid token: tok;
+      _ -> self h2Info: msg state: proto
     ]
 
   /// A connection message for HTTP/2 (stream DOWNs, send timeouts):
@@ -262,29 +268,39 @@ typed Handler subclass: ConnectionHandler
     nil
 
   /// Read a body part: {data, more, ended}, or park the caller.
-  h2ReadData: sid :: Integer maxBytes: max :: Integer -> Object =>
+  /// A stream's next body data, or #expired when none arrives within `ms`.
+  h2ReadData: sid :: Integer maxBytes: max :: Integer expiresIn: ms :: Integer -> Object =>
     proto := self h2Protocol
     self h2CheckLive: sid proto: proto
     {kind, payload, proto2} := proto readDataFor: sid maxBytes: max
     self h2Store: proto2
     kind match: [
-      #park -> self h2ParkData: sid maxBytes: max;
+      #park -> self h2ParkData: sid maxBytes: max expiresIn: ms;
       #error -> self h2Raise: payload;
       _ -> payload
     ]
 
-  /// Drop the parked data reader of a stream that stopped waiting, so
-  /// that the next data is kept for its next read.
-  h2CancelRead: sid :: Integer -> Object =>
-    {conn, _reader} := self h2Protocol connection takeDataReader: sid
-    self.userState := (self h2Protocol withConnection: conn)
-    #cancelled
-
-  /// Park a data reader with the deferred reply.
-  h2ParkData: sid :: Integer maxBytes: max :: Integer -> Nil =>
+  /// Park a data reader with the deferred reply. The connection expires it
+  /// itself, so a reader is answered once: with data or as expired, and no
+  /// data goes to a caller that has stopped waiting.
+  h2ParkData: sid :: Integer maxBytes: max :: Integer expiresIn: ms :: Integer -> Nil =>
     tok := self deferReply
     conn := self h2Protocol connection withDataReader: sid replyTo: tok maxBytes: max
     self.userState := (self h2Protocol withConnection: conn)
+    Timer send: {#h2ReadExpiry, sid, tok} to: self after: ms
+    nil
+
+  /// Answer the reader parked under `tok` as expired, if it still waits.
+  h2ExpireRead: sid :: Integer token: tok :: ReplyTo -> Nil =>
+    {conn, reader} := self h2Protocol connection takeDataReader: sid
+    reader match: [
+      {parked, _max} when: [parked =:= tok] -> self h2Expired: conn token: tok;
+      _ -> nil
+    ]
+
+  h2Expired: conn :: HTTP2Connection token: tok :: ReplyTo -> Nil =>
+    self.userState := (self h2Protocol withConnection: conn)
+    tok reply: #expired
     nil
 
   /// Send the response head; answers #sent.

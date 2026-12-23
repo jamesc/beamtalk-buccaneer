@@ -968,3 +968,24 @@ TestCase subclass: H2PlugTest
     H2Client close: sock
     self assert: (srv stop: 5000) isOk
     latch stop
+
+  /// The client gives the upload up while the handler waits for the rest.
+  testPeerResetDuringReadIsClosed =>
+    probe := Probe spawn
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex |
+        first := (ex readBody: #{}) unwrap
+        probe put: (ex readBody: #{}) printString ++ " after " ++ first data size printString
+        ex sendResp: 200 headers: #() body: "done"
+      ]
+    }
+    ) unwrap
+    {sock, _dec} := self openUpload: srv
+    self oneByte: sock
+    self pingPong: sock
+    H2Client sendFrame: sock frame: ((H2RstStream new withStreamId: 1) withErrorCode: 8)
+    self assert: probe take equals: "Result error: #closed after 1"
+    H2Client close: sock
+    self assert: (srv stop: 5000) isOk
+    probe stop

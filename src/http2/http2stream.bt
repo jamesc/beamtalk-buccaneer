@@ -334,6 +334,34 @@ sealed typed Value subclass: HTTP2Stream
     next := ((self withBytesRemaining: contentLength) withState: #open) withRequestHead: nil
     {method, target, cooked, (next withRequestEnded: endStream)}
 
+  /// How long to wait for data: the read timeout, or what is left of the
+  /// caller's deadline when that is less.
+  internal readWait: deadline :: Object -> Integer =>
+    deadline match: [
+      at :: Integer -> self untilDeadline: at;
+      _ -> self readTimeout
+    ]
+
+  internal untilDeadline: at :: Integer -> Integer =>
+    left := at - (Erlang erlang monotonic_time: #millisecond)
+    left <= 0 ifTrue: [HTTPError signal: "Body read timeout" reason: 408]
+    left < self readTimeout ifTrue: [left] ifFalse: [self readTimeout]
+
+  /// The connection's next data for this stream. The wait is this stream's
+  /// read timeout, cut short by the caller's #deadline (monotonic
+  /// milliseconds); when it ends first, that is a 408.
+  internal awaitData: maxBytes :: Integer
+      options: options :: Dictionary(Symbol, Object) -> Dynamic =>
+    wait := self readWait: (options at: #deadline ifAbsent: [nil])
+    // The connection expires the read; the call only outlives it in case
+    // the connection itself does not answer.
+    answer := self conn
+      perform: #h2ReadData:maxBytes:expiresIn:
+      withArguments: #(self streamId, maxBytes, wait)
+      timeout: wait + self readTimeout
+    answer =:= #expired ifTrue: [HTTPError signal: "Body read timeout" reason: 408]
+    answer
+
   /// {#ok | #more, data, transport}: the next body part.
   readData: options :: Dictionary(Symbol, Object) -> Tuple(Symbol, Binary, HTTP2Stream) =>
     self requestEnded ifTrue: [^{#ok, (Binary fromBytes: #()), self}]
@@ -342,7 +370,7 @@ sealed typed Value subclass: HTTP2Stream
       n :: Integer -> n;
       _ -> 8000000
     ]
-    {data, more, ended} := self callConn: #h2ReadData:maxBytes: args: #(self streamId, maxBytes)
+    {data, more, ended} := self awaitData: maxBytes options: options
     // A body that breaks its framing dies here in the stream process,
     // not in serve:: RST it like a frame-path stream error, then fail
     // the read so the handler sees a closed body.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `Exchange readAll:` over HTTP/2 answered `body_too_large` for most bodies over 16 KiB, whatever the limit: it took the first part of the body for all of it. It now reads to the end. Over HTTP/1.1, a chunked body of exactly the limit is no longer refused.
+- **Change in behaviour:** `readAll:` has one deadline for the whole body, 60 s, so a body that takes longer to arrive is no longer read (an 8 MB upload needs about 1.1 Mbit/s). Before, only each read was limited. `readAll:timeout:` sets another limit: it answers `error: #timeout` however often the client sends something. Over HTTP/2, a `readBody:` that runs out of time now answers `error: #timeout`, as over HTTP/1.1, instead of raising.
+
 ## 0.1.12
 
 Patch release. Builds on Catalina 0.2.11, and like it needs Beamtalk 0.10.0 or later (`min-beamtalk`); 0.9.0 is not supported. Until 0.10.0 is released, use a `nightly` or `edge` build. With Catalina 0.2.11, a start that fails because the listen sockets cannot open raises `ListenerError`, whose `reason` is the transport's (`#eaddrinuse`, `#eacces`, ...), on edge builds and from the first nightly after 2026-12-22. No API change in Buccaneer.

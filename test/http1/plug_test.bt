@@ -151,6 +151,92 @@ TestCase subclass: PlugTest
     self assert: (resp endsWith: "err:#body_too_large")
     self assert: (srv stop: 5000) isOk
 
+  /// A body of exactly the limit is not too large, chunked or with a length.
+  testReadAllAtTheLimit =>
+    srv := (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex |
+        r := ex readAll: 5
+        ex
+          sendResp: 200
+          headers: #()
+          body: (r isError ifTrue: ["err:" ++ r error printString] ifFalse: ["ok:5"])
+      ]
+    }
+    ) unwrap
+    sized := self
+      scenario: (self portOf: srv)
+      request: "POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 5\r\n\r\nhello"
+      body: 4
+    self assert: (sized endsWith: "ok:5")
+    chunked := self
+      scenario: (self portOf: srv)
+      request: "POST / HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n3\r\nhel\r\n2\r\nlo\r\n0\r\n\r\n"
+      body: 4
+    self assert: (chunked endsWith: "ok:5")
+    self assert: (srv stop: 5000) isOk
+
+  // ===== readAll:timeout:, one deadline for the whole body (BT-7049) =====
+  deadlineServer =>
+    (Buccaneer start: #{
+      #port => 0,
+      #handler => [:ex |
+        answer := (ex readAll: 1000 timeout: 300) match: [
+          Result ok: _ -> "ok";
+          Result error: e -> "err:" ++ e printString
+        ]
+        ex sendResp: 200 headers: #() body: answer
+      ]
+    }
+    ) unwrap
+
+  testReadAllStalledBodyTimesOut =>
+    srv := self deadlineServer
+    resp := self
+      scenario: (self portOf: srv)
+      request: "POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 10\r\n\r\nhel"
+      body: 12
+    self assert: (resp endsWith: "err:#timeout")
+    self assert: (srv stop: 5000) isOk
+
+  testReadAllStalledChunkedBodyTimesOut =>
+    srv := self deadlineServer
+    resp := self
+      scenario: (self portOf: srv)
+      request: "POST / HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n3\r\nhe"
+      body: 12
+    self assert: (resp endsWith: "err:#timeout")
+    self assert: (srv stop: 5000) isOk
+
+  testReadAllTrickledTrailersTimeOut =>
+    srv := self deadlineServer
+    client := self connect: (self portOf: srv)
+    (Erlang gen_tcp)
+      send: client
+      with: "POST / HTTP/1.1\r\nhost: x\r\ntransfer-encoding: chunked\r\n\r\n3\r\nhel\r\n0\r\nx-t: "
+    resp := self trickle: client tries: 40
+    self assert: (resp endsWith: "err:#timeout")
+    (Erlang gen_tcp) close: client
+    self assert: (srv stop: 5000) isOk
+
+  /// One byte every 50 ms keeps each read within its own time limit.
+  trickle: client tries: n :: Integer =>
+    n =:= 0 ifTrue: [^"no answer"]
+    (Erlang gen_tcp) send: client with: "x"
+    ((Erlang gen_tcp) recv: client with: 0 with: 50) match: [
+      Result ok: bytes -> bytes asStringUnchecked;
+      Result error: _ -> self trickle: client tries: n - 1
+    ]
+
+  testReadAllTrickledBodyTimesOut =>
+    srv := self deadlineServer
+    client := self connect: (self portOf: srv)
+    (Erlang gen_tcp) send: client with: "POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 1000\r\n\r\n"
+    resp := self trickle: client tries: 40
+    self assert: (resp endsWith: "err:#timeout")
+    (Erlang gen_tcp) close: client
+    self assert: (srv stop: 5000) isOk
+
   testSslDataNotSecure =>
     srv := (Buccaneer start: #{
       #port => 0,

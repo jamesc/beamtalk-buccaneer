@@ -4,8 +4,8 @@ Phase 7 (PLAN.md § Phase 7, BT-4086): does beamtalk-http on Buccaneer
 match bare cowboy, and does Buccaneer hold up under load and
 failure? Results are in [RESULTS.md](RESULTS.md). The harness is
 Catalina's (its `bench/` and `test/stress/`, BT-4051) with an HTTP load
-generator added. Phase 0's spike bench is [SPIKE.md](SPIKE.md)
-(`just spike-bench`).
+generator added. Phase 0's spike bench has been removed; its results are
+kept in [SPIKE.md](SPIKE.md).
 
 ```bash
 just bench                               # 5 rounds x 5 s, every row, five servers

@@ -22,8 +22,6 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-# shellcheck source=bench/spike_files.sh
-. "$root/bench/spike_files.sh"
 main="$1"
 shift
 
@@ -80,25 +78,18 @@ sed -i.orig "s|^buccaneer = .*|buccaneer = { path = \"$http_up\" }|" "$http/beam
 
 (cd "$root/bench/http_node" && beamtalk build >/dev/null)
 
-# `just lint-bench`: lint the staged bench apps (their path deps exist only
+# `just lint-bench`: lint the staged bench app (its path deps exist only
 # now); fail on a lint failure or a discarded update.
 if [ "$main" = lint_bench ]; then
   status=0
-  # buccaneer_node's SpikeHandler and SpikeExchange are tracked in
-  # spikes/engine_spikes/src; they are copied into bench/buccaneer_node
-  # (which gitignores them) by stage_spike_sources, as spike.sh does. Without
-  # them the lint sees unresolved classes and an unannotated block parameter.
-  stage_spike_sources "$root"
-  for app in "$root"/bench/*_node; do
-    rc=0
-    out="$(cd "$app" && beamtalk lint 2>&1)" || rc=$?
-    if [ "$rc" -ne 0 ]; then
-      echo "$out"; echo "beamtalk lint failed (exit $rc) in $app" >&2; status=1
-    fi
-    if grep -qiE 'discarded_?update' <<<"$out"; then
-      echo "$out"; echo "discarded update in $app" >&2; status=1
-    fi
-  done
+  rc=0
+  out="$(cd "$root/bench/http_node" && beamtalk lint 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "$out"; echo "beamtalk lint failed (exit $rc) in bench/http_node" >&2; status=1
+  fi
+  if grep -qiE 'discarded_?update' <<<"$out"; then
+    echo "$out"; echo "discarded update in bench/http_node" >&2; status=1
+  fi
   exit $status
 fi
 # BENCH_SKIP_BANDIT=1 (the PR speed gate, bench/ab.sh) needs no Elixir.

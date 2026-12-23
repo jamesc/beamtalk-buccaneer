@@ -153,16 +153,18 @@ sealed typed Value subclass: Exchange
   /// than maxBytes. It reads part by part to the end (over HTTP/2 a part is
   /// what has arrived so far), and stops at the first byte over the limit.
   readAll: maxBytes :: Integer -> Result(Binary, Object) =>
-    parts := Binary fromBytes: #()
-    [true] whileTrue: [
-      // One byte more than is left, so that a longer body shows itself.
-      read := self readBody: #{#length => maxBytes - parts size + 1}
-      read isError ifTrue: [^Result error: read error]
-      part := read value
-      parts size + part data size > maxBytes ifTrue: [^Result error: #body_too_large]
-      parts := parts size =:= 0 ifTrue: [part data] ifFalse: [parts concat: part data]
-      part done ifTrue: [^Result ok: parts]
-    ]
+    self readAll: maxBytes after: (Binary fromBytes: #())
+
+  /// `readAll:`, with `parts` read so far.
+  internal readAll: maxBytes :: Integer after: parts :: Binary -> Result(Binary, Object) =>
+    // One byte more than is left, so that a longer body shows itself.
+    read := self readBody: #{#length => maxBytes - parts size + 1}
+    read isError ifTrue: [^Result error: read error]
+    part := read value
+    parts size + part data size > maxBytes ifTrue: [^Result error: #body_too_large]
+    whole := parts size =:= 0 ifTrue: [part data] ifFalse: [parts concat: part data]
+    part done ifTrue: [^Result ok: whole]
+    self readAll: maxBytes after: whole
 
   // === The response ===
 

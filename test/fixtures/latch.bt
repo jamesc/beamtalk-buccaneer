@@ -1,0 +1,18 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Test-only latch: `pass` answers once `open` has been called, before or
+/// after. Untyped, as H2ParkFixture is (BT-4152).
+Server subclass: Latch
+  state: opened = false
+  state: waiter = nil
+
+  pass =>
+    self.opened ifTrue: [^#passed]
+    self.waiter := self deferReply
+    nil
+
+  open =>
+    self.opened := true
+    self.waiter ifNotNil: [:tok | tok reply: #passed]
+    #opened

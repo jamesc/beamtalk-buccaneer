@@ -18,6 +18,8 @@ type RecvTimeout = Integer | #infinity
 sealed typed Value subclass: HTTP1Socket
   field: socket :: Socket | Nil = nil
   field: buffer :: Binary = ""
+  /// The `#deadline` of a trailer read, see `readAvailable`.
+  field: bodyDeadline :: Integer | Nil = nil
   field: readState :: ReadState = #unread
   field: writeState :: WriteState = #unsent
   field: unreadContentLength :: Integer | Nil = nil
@@ -104,7 +106,7 @@ sealed typed Value subclass: HTTP1Socket
       readExactly: bytesToReturn
       from: self buffer
       readSize: (self dataOpt: #readLength default: 1000000 options: options)
-      timeout: (self dataOpt: #readTimeout default: 15000 options: options)
+      options: options
     body := read at: 1
     rest := read at: 2
     remaining := unread - body size
@@ -118,7 +120,7 @@ sealed typed Value subclass: HTTP1Socket
   readExactly: toRead :: Integer
       from: buffer :: Binary
       readSize: readSize :: Integer
-      timeout: timeout :: Integer -> Tuple(Binary, Binary) =>
+      options: options :: Dictionary(Symbol, Object) -> Tuple(Binary, Binary) =>
     still := toRead - buffer size
     still =:= 0
       ifTrue: [{buffer, ""}]
@@ -131,7 +133,7 @@ sealed typed Value subclass: HTTP1Socket
             sock := self socket
             sock isNil ifTrue: [Error signal: "Incomplete body with no socket"]
             actual := still < readSize ifTrue: [still] ifFalse: [readSize]
-            result := sock recv: actual timeout: timeout
+            result := sock recv: actual timeout: (self recvTimeout: options)
             result isError ifTrue: [
               reason := result error
               reason =:= #timeout ifTrue: [self disconnectedOrTimeout: sock]
@@ -139,7 +141,7 @@ sealed typed Value subclass: HTTP1Socket
             ]
             data := result value
             ReadBuffer noteExplicit: data size socket: sock
-            self readExactly: toRead from: (buffer concat: data) readSize: readSize timeout: timeout
+            self readExactly: toRead from: (buffer concat: data) readSize: readSize options: options
           ]
       ]
 
@@ -184,13 +186,13 @@ sealed typed Value subclass: HTTP1Socket
     sized := self readChunkSize: buffer options: options
     size := sized at: 1
     rest := sized at: 2
-    size =:= 0 ifTrue: [^self readTrailers: rest]
+    size =:= 0 ifTrue: [^self readTrailers: rest options: options]
     toRead := size < maxToRead ifTrue: [size] ifFalse: [maxToRead]
     read := self
       readExactly: toRead
       from: rest
       readSize: (self dataOpt: #readLength default: 1000000 options: options)
-      timeout: (self dataOpt: #readTimeout default: 15000 options: options)
+      options: options
     data := read at: 1
     rest2 := read at: 2
     remaining := size - toRead
@@ -199,7 +201,7 @@ sealed typed Value subclass: HTTP1Socket
         readExactly: 2
         from: rest2
         readSize: (self dataOpt: #readLength default: 1000000 options: options)
-        timeout: (self dataOpt: #readTimeout default: 15000 options: options)
+        options: options
       newline := tailed at: 1
       rest3 := tailed at: 2
       (self isCrlf: newline) ifFalse: [HTTPError signal: "Malformed chunked encoding request body"]
@@ -225,10 +227,7 @@ sealed typed Value subclass: HTTP1Socket
       {pos, 2} -> self parseChunkSize: buffer lineLength: pos;
       _ ->
         self
-          readChunkSize: (buffer concat: (self
-            readAvailableTimeout: (self dataOpt: #readTimeout default: 15000 options: options)
-          )
-          )
+          readChunkSize: (buffer concat: (self readAvailableTimeout: (self recvTimeout: options)))
           options: options
     ]
 
@@ -280,13 +279,28 @@ sealed typed Value subclass: HTTP1Socket
 
   /// The zero-size chunk's trailers: read and ignored, warning when
   /// present (Bandit reuses its header reader on a default-options socket).
-  readTrailers: rest :: Binary -> Tuple(Binary, Binary) =>
+  readTrailers: rest :: Binary
+      options: options :: Dictionary(Symbol, Object) -> Tuple(Binary, Binary) =>
     fake := (HTTP1Socket new withSocket: self socket) withBuffer: rest
+    (options includesKey: #deadline)
+      ifTrue: [fake := fake withBodyDeadline: (self dataOpt: #deadline default: 0 options: options)]
     read := fake doReadHeaders: #() count: 0
     trailers := read at: 1
     trailerSocket := read at: 2
     trailers isEmpty ifFalse: [Logger warn: "Encountered trailers in chunked request; ignoring"]
     {"", trailerSocket buffer}
+
+  /// The time limit for the next body `recv`: #readTimeout (15_000),
+  /// cut short by #deadline (monotonic milliseconds) when the caller set
+  /// one. Past the deadline it is a 408, as a read timeout is.
+  recvTimeout: options :: Dictionary(Symbol, Object) -> Integer =>
+    timeout := self dataOpt: #readTimeout default: 15000 options: options
+    (options includesKey: #deadline) ifFalse: [^timeout]
+    left := (self dataOpt: #deadline default: 0 options: options) - (Erlang erlang
+      monotonic_time: #millisecond
+    )
+    left <= 0 ifTrue: [HTTPError signal: "Body read timeout" reason: 408]
+    left < timeout ifTrue: [left] ifFalse: [timeout]
 
   /// A readData: option with Bandit's default. Non-integers raise.
   dataOpt: key :: Symbol
@@ -681,7 +695,16 @@ sealed typed Value subclass: HTTP1Socket
   readAvailable -> Binary =>
     sock := self socket
     sock isNil ifTrue: [Error signal: "Incomplete head with no socket"]
-    self availableFrom: sock timeout: sock readTimeout
+    deadline := self bodyDeadline
+    deadline isNil ifTrue: [^self availableFrom: sock timeout: sock readTimeout]
+    // Trailers are read by the header reader: hold it to the body's deadline.
+    left := deadline - (Erlang erlang monotonic_time: #millisecond)
+    left <= 0 ifTrue: [HTTPError signal: "Body read timeout" reason: 408]
+    timeout := sock readTimeout match: [
+      n :: Integer when: [n < left] -> n;
+      _ -> left
+    ]
+    self availableFrom: sock timeout: timeout
 
   /// The next available bytes with an explicit timeout (body reads).
   readAvailableTimeout: timeout :: Integer -> Binary =>

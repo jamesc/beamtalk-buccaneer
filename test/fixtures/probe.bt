@@ -1,0 +1,17 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Test-only: hands one value from a handler to the test.
+Server subclass: Probe
+  state: value = nil
+  state: waiter = nil
+
+  put: v =>
+    self.value := v
+    self.waiter ifNotNil: [:tok | tok reply: v]
+    #ok
+
+  take =>
+    self.value ifNotNil: [:v | ^v]
+    self.waiter := self deferReply
+    nil

@@ -21,10 +21,6 @@ spikes:
     for f in _build/spikes/*.txt; do cat "$f"; echo; done
     exit $status
 
-# Spike 1: HTTP/1 GET against beamtalk-http on cowboy and Bandit, interleaved (bench/SPIKE.md)
-spike-bench *ARGS:
-    bench/spike.sh {{ARGS}}
-
 # The release gate: beamtalk-http on Buccaneer against beamtalk-http on
 # cowboy, with Buccaneer standalone and Bandit for context, interleaved
 # (bench/README.md; results in bench/RESULTS.md). Not part of `test`.
@@ -86,13 +82,13 @@ fmt-fix:
     beamtalk fmt
 
 # Lint source files
-# src and test only: bench/*_node are separate projects whose path deps
+# src and test only: bench/http_node is a separate project whose path deps
 # exist only after bench/run.sh stages them.
 lint:
     beamtalk lint src
     beamtalk lint test
 
-# Lint the bench apps after staging their path deps (needs the toolchain
+# Lint the bench app after staging its path deps (needs the toolchain
 # bench/run.sh needs); fails on discarded updates. Not part of `lint`.
 lint-bench:
     bench/run.sh lint_bench

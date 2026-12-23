@@ -9,18 +9,11 @@ Catalina, against the release gate's baseline (beamtalk-http 0.2.0 on
 cowboy) and Bandit 1.12.5 (context). Throwaway, like the rest of Phase 0;
 Phase 7 builds the real harness.
 
-```bash
-just spike-bench                              # 5 rounds × 5 s, c = 1, 10, 100
-just spike-bench --conns 1,10,100,1000 --profile
-just spike-bench --rows smoke                 # 1 round × 1 s, c = 1, 10
-just spike-bench --rounds 7 --duration 10000 --warmup 2000
-```
-
-It needs Elixir 1.18 or later (`bench/bandit/.tool-versions` pins 1.20.1 on
-OTP 28.5) and `beamtalk` on the `PATH`. `bench/spike.sh` builds everything
-first, then runs `bench/harness/hb_main.erl`. Reports go to
-`_build/bench/report-*.md`, one JSON line per measurement to
-`_build/bench/raw-*.jsonl`.
+The bench is no longer in the tree: its projects stopped building, and
+Phase 7's harness replaced it. `just spike-bench`, `bench/spike.sh`,
+`bench/buccaneer_node`, `bench/cowboy_node` and the `hb_*` harness
+modules named below are in the history, up to commit `bab2357`. `hb_hist`
+stays, as the current harness uses it.
 
 ## The servers
 

@@ -14,14 +14,13 @@ regression test.
 ```bash
 just spikes                                    # every spike (both packages), then the numbers
 beamtalk test spikes/engine_spikes/test/exchange_state_spike_test.bt
-just spike-bench                               # spike 1's three-way HTTP bench (bench/SPIKE.md)
 (cd bench/bandit && elixir ../../spikes/codec_baseline.exs)   # spike 4's Elixir baseline
 ```
 
 The spikes are kept out of `just test` because they use loopback sockets and
 wall-clock timing. CI runs `just spikes` (the tests must pass; the numbers
-are informational) and a one-round `just spike-bench --rows smoke`
-(non-blocking).
+are informational). Spike 1's three-way HTTP bench (`just spike-bench`) has
+been removed; [bench/SPIKE.md](../bench/SPIKE.md) keeps its results.
 
 Toolchain: beamtalk 0.4.0 built from main at dc216bf52 (BT-4065, BT-4069
 and BT-4071 not merged), catalina 5ecc9ab (spike 1 rerun and the final

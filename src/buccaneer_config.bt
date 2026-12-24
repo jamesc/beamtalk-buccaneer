@@ -287,14 +287,16 @@ typed Value subclass: BuccaneerConfig
     ]
     nil
 
-  class checkHandler: opts :: ConfigOptions -> Object =>
+  class checkHandler: opts :: ConfigOptions -> ExchangeHandlerLike =>
     handler := opts at: #handler ifAbsent: [nil]
     handler isNil ifTrue: [Error signal: "A value is required for #handler"]
     (handler isKindOf: Actor)
       ifTrue: [Error signal: "Invalid value for #handler: must not be an Actor"]
     ((handler isKindOf: Block) or: [handler respondsTo: #call:])
       ifFalse: [Error signal: "Invalid value for #handler"]
-    handler
+    // The options map is untyped: the guards above are what make this so.
+    checked :: ExchangeHandlerLike := handler
+    checked
 
   /// Fail fast on logging verbosity typos: these are read on error
   /// paths, where a raise would mask the error being reported.

@@ -28,7 +28,7 @@ TestCase subclass: PipelineTest
 
   /// Run one request on `pair` (whose head the caller already sent).
   /// Answers the Result; handler errors are re-signalled.
-  runOn: pair handler: handler -> Result(HTTPTransport, Object) =>
+  runOn: pair handler: handler -> Result(Object, Object) =>
     transport := HTTP1Socket new withSocket: (pair at: 1)
     config := BuccaneerConfig from: #{#handler => handler}
     Pipeline
@@ -396,7 +396,7 @@ TestCase subclass: PipelineTest
     // Not a literal 42: the config rejects those statically, so smuggle
     // the invalid handler past the checker as Pipeline's callers could.
     // A valid config: the guard under test is Pipeline's, not Config's.
-    handler := #{#h => 42} at: #h
+    handler :: Dynamic := 42
     transport := HTTP1Socket new withSocket: (pair at: 1)
     config := BuccaneerConfig from: #{#handler => [:ex | ex]}
     raised := [

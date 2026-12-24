@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.13
+
+Patch release. Fixes reading HTTP/2 request bodies over 16 KiB. Like 0.1.12 it needs Beamtalk 0.10.0 or later; until that is released, use a `nightly` or `edge` build.
 
 - `Exchange readAll:` over HTTP/2 answered `body_too_large` for most bodies over 16 KiB, whatever the limit: it took the first part of the body for all of it. It now reads to the end. Over HTTP/1.1, a chunked body of exactly the limit is no longer refused.
 - **Change in behaviour:** `readAll:` has one deadline for the whole body, 60 s, so a body that takes longer to arrive is no longer read (an 8 MB upload needs about 1.1 Mbit/s). Before, only each read was limited. `readAll:timeout:` sets another limit: it answers `error: #timeout` however often the client sends something. Over HTTP/2, a `readBody:` that runs out of time now answers `error: #timeout`, as over HTTP/1.1, instead of raising.

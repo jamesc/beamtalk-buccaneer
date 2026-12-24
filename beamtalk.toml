@@ -3,7 +3,7 @@
 
 [package]
 name = "buccaneer"
-version = "0.1.12"
+version = "0.1.13"
 description = "Pure-Beamtalk HTTP server built on Catalina, a port of Bandit"
 min-beamtalk = "0.10.0"
 

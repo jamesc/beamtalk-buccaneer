@@ -267,7 +267,6 @@ typed Handler subclass: ConnectionHandler
     self.userState := (self h2Protocol withConnection: conn)
     nil
 
-  /// Read a body part: {data, more, ended}, or park the caller.
   /// A stream's next body data, or #expired when none arrives within `ms`.
   h2ReadData: sid :: Integer maxBytes: max :: Integer expiresIn: ms :: Integer -> Object =>
     proto := self h2Protocol

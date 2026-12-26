@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.14
+
+Patch release. Builds on Catalina 0.2.12. No API change.
+
+- Buccaneer itself builds with Beamtalk 0.10.0 again. The type checker reported a handler type in `BuccaneerConfig`, which is an error in this package. Using 0.1.13 as a dependency was not affected (BT-7111, BT-7171).
+- The file handle behind `sendfile:` over HTTP/2 is declared as `IoDevice | Pid`, which the next Beamtalk type checker needs (BT-7150).
+
 ## 0.1.13
 
 Patch release. Fixes reading HTTP/2 request bodies over 16 KiB. Like 0.1.12 it needs Beamtalk 0.10.0 or later; until that is released, use a `nightly` or `edge` build.

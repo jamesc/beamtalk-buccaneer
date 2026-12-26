@@ -3,11 +3,11 @@
 
 [[package]]
 name = "catalina"
-version = "0.2.11"
+version = "0.2.12"
 registry = "https://github.com/jamesc/beamtalk-registry"
 url = "https://github.com/jamesc/beamtalk-catalina.git"
-reference = "tag:v0.2.11"
-sha = "e5cec5c4406973a18d5d3d738513246b80131fc0"
+reference = "tag:v0.2.12"
+sha = "9a208854c7c3615ea415cd713873c00a08f4baeb"
 
 [[package]]
 name = "hpack"

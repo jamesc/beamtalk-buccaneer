@@ -525,7 +525,7 @@ sealed typed Value subclass: HTTP2Stream
     self withState: #localClosed
 
   /// Read and send the next piece; the last one carries END_STREAM.
-  sendfileLoop: fd :: Object
+  sendfileLoop: fd :: IoDevice | Pid
       offset: offset :: Integer
       length: total :: Integer
       sent: sent :: Integer -> HTTP2Stream =>
@@ -544,7 +544,9 @@ sealed typed Value subclass: HTTP2Stream
       ifFalse: [self sendfileLoop: fd offset: offset length: total sent: sent + now]
 
   /// One pread; anything but data is an error.
-  sendfileRead: fd :: Object position: position :: Integer size: size :: Integer -> Binary =>
+  sendfileRead: fd :: IoDevice | Pid
+      position: position :: Integer
+      size: size :: Integer -> Binary =>
     read := (Erlang file) pread: fd with: position with: size
     read match: [
       r :: Result -> r isOk

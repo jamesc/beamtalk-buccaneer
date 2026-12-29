@@ -3,27 +3,26 @@
 
 /// Bandit.Extractor for WebSocket frames: feeds TCP packets in,
 /// pops whole frames out. Header parsing scans the buffered bytes
-/// for one frame header; payload parsing accumulates chunks until
-/// the declared length arrives. Answers {extractor, #more} when the
-/// bytes so far are incomplete, or {extractor, Result} with the
-/// parsed frame (or its error) and any trailing bytes kept.
+/// for one frame header; payload parsing appends to one binary until
+/// the declared length arrives, so that a payload sent a byte at a time
+/// takes no more memory than one sent at once. Answers
+/// {extractor, #more} when the bytes so far are incomplete, or
+/// {extractor, Result} with the parsed frame (or its error) and any
+/// trailing bytes kept.
 sealed typed Value subclass: FrameExtractor
   field: mode :: Symbol = #headerParsing
   field: header :: Binary = ""
-  field: chunks :: List(Binary) = #()
-  field: payloadLength :: Integer = 0
+  field: payload :: Binary = <<>>
   field: requiredLength :: Integer = 0
   field: headerLength :: Integer = 0
   field: maxFrameSize :: Integer = 8000000
 
   /// Feed received bytes. Header mode appends to the header buffer;
-  /// payload mode accumulates a chunk (newest first; reversed at pop).
+  /// payload mode appends to the payload, which the VM does in place.
   pushData: data :: Binary -> FrameExtractor =>
     self mode match: [
       #headerParsing -> self withHeader: (self header concat: data);
-      _ ->
-        (self withChunks: (self chunks addFirst: data))
-          withPayloadLength: (self payloadLength + data size)
+      _ -> self withPayload: (WebSocketOps append: data to: self payload)
     ]
 
   /// Pop one frame: {updated, #more} or {updated, Result}.
@@ -47,25 +46,23 @@ sealed typed Value subclass: FrameExtractor
     ]
 
   /// Split the buffered bytes at the header end: the head stays the
-  /// header, the tail becomes the first payload chunk.
+  /// header, the tail becomes the payload so far.
   transitionToPayload: headerLength :: Integer
       required: requiredLength :: Integer -> FrameExtractor =>
     buffered := self header size - headerLength
     payload := self header part: headerLength size: buffered
-    (((((self withHeader: (self header part: 0 size: headerLength))
-      withChunks: (buffered =:= 0 ifTrue: [#()] ifFalse: [#(payload)])
-    ) withPayloadLength: buffered
-    ) withRequiredLength: requiredLength
+    ((((self withHeader: (self header part: 0 size: headerLength)) withPayload: payload)
+      withRequiredLength: requiredLength
     ) withHeaderLength: headerLength
     ) withMode: #payloadParsing
 
-  /// Join the chunks once the declared length has arrived, parse the
-  /// frame, and keep any trailing bytes as the next header.
+  /// Once the declared length has arrived, parse the frame and keep any
+  /// trailing bytes as the next header.
   popPayload -> Tuple(FrameExtractor, Object) =>
-    self payloadLength < self requiredLength ifTrue: [^{self, #more}]
-    payload := Binary fromIolist: self chunks reversed
+    payload := self payload
+    payload size < self requiredLength ifTrue: [^{self, #more}]
     frame := Frame deserialize: (self header concat: (payload part: 0 size: self requiredLength))
-    rest := payload part: self requiredLength size: (self payloadLength - self requiredLength)
-    next := ((((self withHeader: rest) withChunks: #()) withPayloadLength: 0) withRequiredLength: 0)
+    rest := payload part: self requiredLength size: (payload size - self requiredLength)
+    next := (((self withHeader: rest) withPayload: <<>>) withRequiredLength: 0)
       withMode: #headerParsing
     {next, frame}

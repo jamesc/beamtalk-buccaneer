@@ -1339,6 +1339,7 @@ TestCase subclass: SockTest
     self assert: (measurements at: #compress) equals: false
     self assert: (metadata at: #plug) equals: self telePlug
     self assert: (metadata at: #websock) equals: sock
+    self assert: (metadata includesKey: #conn)
     self assert: (metadata at: #telemetry_span_context) notNil
     self assert: (metadata at: #connection_telemetry_span_context) notNil
     WebSocketClient close: client
@@ -1381,6 +1382,7 @@ TestCase subclass: SockTest
     self assert: (measurements at: #send_binary_frame_bytes) equals: 5
     self assert: (measurements at: #send_pong_frame_count) equals: 1
     self assert: (measurements at: #send_pong_frame_bytes) equals: 6
+    self deny: (metadata includesKey: #conn)
     self assert: (metadata at: #plug) equals: self telePlug
     self assert: (metadata at: #websock) equals: sock
     self assert: (srv stop: 5000) isOk

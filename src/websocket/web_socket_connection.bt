@@ -14,8 +14,9 @@ sealed typed Value subclass: WebSocketConnection
   field: connState :: Symbol = #open
   field: compress :: PermessageDeflate | Nil = nil
   field: fragmentFrame :: Object = nil
-  field: fragmentChunks :: List(Binary) = #()
-  field: fragmentSize :: Integer = 0
+  /// The payload of the fragments so far, as one binary: a list of the
+  /// pieces takes about 40 bytes for each, however small it is.
+  field: fragmentData :: Binary = <<>>
   field: validateTextFrames :: Boolean = true
   field: maxFragmentedMessageSize :: Integer = 8000000
   /// Whether protocol-error stops are logged (Bandit's
@@ -66,13 +67,10 @@ sealed typed Value subclass: WebSocketConnection
     ]
 
   /// Start reassembly: the opening frame plus its payload, so the
-  /// chunk, frame and size move together (a half-built fragment
+  /// data and frame move together (a half-built fragment
   /// state silently drops the opening payload).
   beginFragment: frame :: Object data: data :: Binary -> Tuple(WebSocketConnection, Object) =>
-    {
-      ((self withFragmentChunks: #(data)) withFragmentFrame: frame) withFragmentSize: data size,
-      #continue
-    }
+    {(self withFragmentData: data) withFragmentFrame: frame, #continue}
 
   /// One parsed frame inside a fragment: continuations
   /// accumulate (checked against the size budget) or assemble, data
@@ -86,15 +84,10 @@ sealed typed Value subclass: WebSocketConnection
           c data size =:= 0 ifTrue: [
             ^conn doError: 1008 reason: "Received zero byte non-fin continuation frame" socket: sock
           ]
-          size := conn fragmentSize + c data size
-          (conn oversizeMessage: size) ifTrue: [
+          (conn oversizeMessage: conn fragmentData size + c data size) ifTrue: [
             ^conn doError: 1009 reason: "Received oversize fragmented message" socket: sock
           ]
-          {
-            (conn withFragmentChunks: (conn fragmentChunks addFirst: c data))
-              withFragmentSize: size,
-            #continue
-          }
+          {conn withFragmentData: (WebSocketOps append: c data to: conn fragmentData), #continue}
         ];
       t :: TextFrame ->
         conn doError: 1002 reason: "Received unexpected text frame (RFC6455§5.4)" socket: sock;
@@ -107,15 +100,14 @@ sealed typed Value subclass: WebSocketConnection
   /// handle it as one message (Bandit's fin-continuation clause).
   assembleFrame: frame :: ContinuationFrame
       socket: sock :: Socket -> Tuple(WebSocketConnection, Object) =>
-    size := self fragmentSize + frame data size
-    (self oversizeMessage: size)
+    (self oversizeMessage: self fragmentData size + frame data size)
       ifTrue: [^self doError: 1009 reason: "Received oversize fragmented message" socket: sock]
-    data := Binary fromIolist: ((self fragmentChunks addFirst: frame data) reversed)
+    data := WebSocketOps append: frame data to: self fragmentData
     first := self fragmentFrame match: [
       t :: TextFrame -> (t withFin: true) withData: data;
       b :: BinaryFrame -> (b withFin: true) withData: data
     ]
-    cleared := ((self withFragmentFrame: nil) withFragmentChunks: #()) withFragmentSize: 0
+    cleared := (self withFragmentFrame: nil) withFragmentData: <<>>
     cleared handleFrame: first socket: sock
 
   /// A control frame in either fragment state.

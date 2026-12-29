@@ -17,3 +17,10 @@ typed Object subclass: WebSocketOps
     expanded := (Erlang binary) copy: mask with: count
     key := expanded part: 0 size: size
     (Erlang crypto) exor: payload with: key
+
+  /// `got` with `data` at the end. The bit syntax lets the VM append in
+  /// place (it keeps room to grow after `got`), so gathering a payload from
+  /// many small pieces copies each byte about once, and the pieces cost
+  /// nothing more: a list of them takes about 40 bytes for each.
+  class sealed append: data :: Binary to: got :: Binary -> Binary =>
+    <<got/binary, data/binary>>

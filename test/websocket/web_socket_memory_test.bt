@@ -7,7 +7,7 @@
 TestCase subclass: WebSocketMemoryTest
   field: srv = nil
 
-  class testTimeouts =>
+  class testTimeouts -> Dictionary =>
     #{#testTinyFragments => 60000, #testTinySegments => 60000}
 
   setUp =>

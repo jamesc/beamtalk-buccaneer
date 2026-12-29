@@ -15,7 +15,8 @@
 /// | `exception` | `#monotonic_time` | `start` plus `#kind`, `#exception`, `#stacktrace` |
 ///
 /// `#plug` is the server's display handler; `#conn` is the ExchangeState
-/// (Bandit's `Plug.Conn`), initial on `start`, final on `stop`. Times
+/// (Bandit's `Plug.Conn`), initial on `start`, final on `stop`. The
+/// `[buccaneer, websocket, *]` span has it on `start` only. Times
 /// are native monotonic, bytes are octets. A separate class rather than
 /// a reuse of `CatalinaTelemetry`: that one hardcodes `[catalina, ...]`
 /// events and handler-keyed metadata, and it is sealed.

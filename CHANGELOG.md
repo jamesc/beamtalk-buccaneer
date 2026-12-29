@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **An unfinished WebSocket message takes memory in proportion to its bytes, whatever the size of the pieces.** Every fragment, and every TCP segment of a frame's payload, was kept as a piece of its own at about 40 bytes, so 8 MB in fragments of one byte took over 300 MB. They now go into one binary (BT-7369).
+- **An upgraded connection no longer keeps the request's headers**, among them cookies and tokens, which a crash report of the connection's process printed. **Change in behaviour:** the metadata of the `[buccaneer, websocket, stop]` telemetry event therefore has no `#conn`, as in Bandit; `[buccaneer, websocket, start]` still has it (BT-7369).
+- Buccaneer itself builds with a Beamtalk that checks the values in `new: #{...}` (nightly builds from 2026-12-28).
+
 ## 0.1.14
 
 Patch release. Builds on Catalina 0.2.12. No API change.

@@ -176,13 +176,17 @@ sealed typed Object subclass: Pipeline
     _ := span stopWith: (self metricsFrom: final) metadata: (meta at: #conn put: final)
     buffer := final transport buffer
     ex forget
-    wsSpan := BuccaneerTelemetry
+    started := BuccaneerTelemetry
       startSpan: #websocket
       measurements: #{
         #monotonic_time => BuccaneerTelemetry monotonicTime,
         #compress => compress notNil
       }
       metadata: (meta at: #websock put: st websock)
+    // The connection keeps its span for as long as it is open, and a crash
+    // report prints it: not with the request, whose headers hold cookies and
+    // tokens. So the `stop` event has no #conn (nor has Bandit's).
+    wsSpan := started withStartMetadata: (started startMetadata removeKey: #conn)
     ws := config websocket
     // Value types come from the WebSocketOptions shape; the runtime
     // check is BuccaneerConfig>>checkWebSocketOptions:.
@@ -195,8 +199,7 @@ sealed typed Object subclass: Pipeline
       connState: #open
       compress: compress
       fragmentFrame: nil
-      fragmentChunks: #()
-      fragmentSize: 0
+      fragmentData: <<>>
       validateTextFrames: validateText
       maxFragmentedMessageSize: maxMessageSize
       logErrors: ((ws at: #logProtocolErrors ifAbsent: [true]) =:= false

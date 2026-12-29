@@ -1,0 +1,119 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// What an upgraded connection holds on to: the bytes of an unfinished
+/// message, in proportion to their number and not to the number of pieces
+/// they came in, and nothing of the upgrade request's headers (BT-7369).
+TestCase subclass: WebSocketMemoryTest
+  field: srv = nil
+
+  class testTimeouts =>
+    #{#testTinyFragments => 60000, #testTinySegments => 60000}
+
+  setUp =>
+    self.srv := self serve: #pid
+    self
+
+  /// A server whose WebSocket handler answers each message as `answer` says
+  /// (see `TestSock`). `inDetail` marks its state in a log.
+  serve: answer :: Symbol =>
+    sock := (TestSock new withInAnswer: answer) withInDetail: "webSocketMemoryState"
+    (Buccaneer start: #{#port => 0} handler: [:ex | ex upgradeToWebSocket: sock options: #{}]
+    ) unwrap
+
+  tearDown =>
+    self.srv stop: 5000
+    LogCapture detach: #webSocketMemoryLog
+    self
+
+  /// A client upgraded with `headers`, a list of header lines.
+  clientWith: headers :: List -> Tuple =>
+    {_ip, port} := self.srv listenerInfo unwrap
+    client := WebSocketClient connect: port
+    {status, _} := WebSocketClient handshake: client path: "/" extensions: #() headers: headers
+    self assert: status equals: "HTTP/1.1 101 Switching Protocols"
+    client
+
+  /// The process that serves `client`: the one whose socket has the client's
+  /// port at the other end.
+  connectionOf: client :: Tuple -> Pid =>
+    {_, socket} := client
+    {_, port} := ((Erlang inet) sockname: socket) unwrap
+    found := (Erlang erlang ports) select: [:p |
+      ((Erlang inet) peername: p) match: [
+        Result ok: {_, peerPort} -> peerPort =:= port;
+        _ -> false
+      ]
+    ]
+    #[server] := found asArray
+    {#connected, pid} := Erlang erlang port_info: server with: #connected
+    pid
+
+  /// The bytes `pid` holds: its own memory and the binaries it refers to.
+  held: pid :: Pid -> Integer =>
+    Erlang erlang garbage_collect: pid
+    {#memory, own} := Erlang erlang process_info: pid with: #memory
+    {#binary, binaries} := Erlang erlang process_info: pid with: #binary
+    binaries
+      inject: own
+      into: [:sum :each |
+        {_, size, _} := each
+        sum + size
+      ]
+
+  /// Wait until `pid` has worked off everything sent to it so far.
+  settle: pid :: Pid -> Nil =>
+    quiet := 0
+    [quiet < 10] whileTrue: [
+      before := Erlang erlang process_info: pid with: #reductions
+      Timer sleep: 20
+      after := Erlang erlang process_info: pid with: #reductions
+      quiet := before =:= after ifTrue: [quiet + 1] ifFalse: [0]
+    ]
+    nil
+
+  // 200,000 one-byte fragments took about 8 MB as a list of pieces.
+  testTinyFragments =>
+    client := self clientWith: #()
+    pid := self connectionOf: client
+    WebSocketClient sendFrame: client flags: 0 opcode: 1 data: "x"
+    one := <<0:8, 129:8, 0:32, 120:8>>
+    many := Erlang binary copy: one with: 10000
+    20 timesRepeat: [(WebSocketClient send: client bytes: many) unwrap]
+    self settle: pid
+    held := self held: pid
+    self assert: held < 1500000
+    WebSocketClient sendContinuation: client data: "y" fin: true
+    self assert: ((WebSocketClient recvText: client) asStringUnchecked) equals: "pid"
+    WebSocketClient close: client
+
+  // The frame's payload arrives one byte per TCP segment.
+  testTinySegments =>
+    client := self clientWith: #()
+    {_, socket} := client
+    ((Erlang inet) setopts: socket with: #({#nodelay, true}))
+    pid := self connectionOf: client
+    (WebSocketClient send: client bytes: <<129:8, 255:8, 1000000:64, 0:32>>) unwrap
+    before := self held: pid
+    20000 timesRepeat: [(WebSocketClient send: client bytes: <<120:8>>) unwrap]
+    self settle: pid
+    grown := (self held: pid) - before
+    self assert: grown < 200000
+    WebSocketClient close: client
+
+  testNoRequestHeadersInAConnection =>
+    log := LogCapture attach: #webSocketMemoryLog
+    self.srv stop: 5000
+    self.srv := self serve: #raise
+    client := self clientWith: #("cookie: session=KNOWNCOOKIE", "authorization: Bearer KNOWNTOKEN")
+    pid := self connectionOf: client
+    text := Erlang io_lib format: "~p" with: #((Erlang sys get_state: pid))
+    state := (Binary fromIolist: text) asStringUnchecked
+    self assert: (state includesSubstring: "webSocketMemoryState")
+    self deny: (state includesSubstring: "KNOWN")
+    // The handler raises on it, which ends the process and logs its state.
+    WebSocketClient sendText: client data: "crash"
+    logged := LogCapture await: "webSocketMemoryState" in: log
+    self assert: (logged includesSubstring: "webSocketMemoryState")
+    self deny: (logged includesSubstring: "KNOWN")
+    WebSocketClient close: client

@@ -8,7 +8,7 @@
 /// NOTE: methods defined here do not dispatch on signaled instances, so
 /// handlers match `e reason` directly (see `HTTP2Protocol connCode:`)
 /// instead of calling accessors.
-typed Error subclass: H2ConnectionError
+internal typed Error subclass: H2ConnectionError
 
   /// Raise with the code as the reason.
   class sealed signal: msg :: String code: code :: Integer -> Never =>

@@ -3,7 +3,7 @@
 
 /// Bandit.WebSocket.UpgradeValidation: RFC6455§4.2 request checks.
 /// Answers `Result ok: nil`, or `Result error:` with the reason.
-typed Object subclass: UpgradeValidation
+internal typed Object subclass: UpgradeValidation
 
   class sealed validate: ex :: Exchange -> Result(Nil, String) =>
     ex httpProtocol =:= #http11 ifFalse: [

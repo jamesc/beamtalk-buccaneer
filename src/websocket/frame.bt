@@ -5,7 +5,7 @@
 /// serialization. Client frames must be masked; an unmasked client frame
 /// is a protocol error, and short reads answer #more so the extractor can
 /// feed more data.
-typed Object subclass: Frame
+internal typed Object subclass: Frame
 
   /// Scan `buffer` for one frame header. Answers #more when the header
   /// is incomplete, `Result error:` on an unmasked frame or an oversize

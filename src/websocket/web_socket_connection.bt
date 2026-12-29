@@ -8,7 +8,7 @@
 /// outcomes to HandlerResults. Close and error are idempotent: once
 /// the state leaves #open, later teardown callbacks are no-ops, so a
 /// second callback during Catalina's teardown cannot resend.
-sealed typed Value subclass: WebSocketConnection
+internal sealed typed Value subclass: WebSocketConnection
   field: websock :: Object = nil
   field: websockState :: Dynamic = nil
   field: connState :: Symbol = #open

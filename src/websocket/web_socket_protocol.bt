@@ -6,7 +6,7 @@
 /// extractor and the WebSocketConnection, runs the WebSock lifecycle,
 /// and answers Catalina HandlerResults. The read timeout is armed
 /// persistently when the upgrade options carry #timeout.
-sealed typed Value subclass: WebSocketProtocol
+internal sealed typed Value subclass: WebSocketProtocol
   field: config :: BuccaneerConfig
   field: connection :: WebSocketConnection = WebSocketConnection new
   field: extractor :: FrameExtractor = FrameExtractor new

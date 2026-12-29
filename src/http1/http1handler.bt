@@ -5,7 +5,7 @@
 /// held in the connection handler's userState. Serves requests until
 /// the connection closes, clearing the process dictionary and
 /// collecting garbage between keepalive requests.
-sealed typed Value subclass: HTTP1Handler
+internal sealed typed Value subclass: HTTP1Handler
   field: config :: BuccaneerConfig
   field: handler :: ExchangeHandlerLike
   field: buffer :: Binary = ""

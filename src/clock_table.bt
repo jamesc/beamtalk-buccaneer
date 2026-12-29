@@ -13,7 +13,7 @@
 ///
 /// `spawnAs:` registers the name atomically, and the loser of a race never
 /// runs, so there is one owner. Messages sent to it queue until it is up.
-Actor subclass: ClockTable
+internal Actor subclass: ClockTable
 
   class registeredName -> Symbol => #buccaneer_clock_table
 

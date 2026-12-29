@@ -20,7 +20,7 @@
 /// are native monotonic, bytes are octets. A separate class rather than
 /// a reuse of `CatalinaTelemetry`: that one hardcodes `[catalina, ...]`
 /// events and handler-keyed metadata, and it is sealed.
-sealed typed Value subclass: BuccaneerTelemetry
+internal sealed typed Value subclass: BuccaneerTelemetry
   field: spanName :: Symbol = #request
   field: telemetrySpanContext :: Reference | Nil = nil
   field: startTime :: Integer = 0

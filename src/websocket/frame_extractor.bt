@@ -9,7 +9,7 @@
 /// {extractor, #more} when the bytes so far are incomplete, or
 /// {extractor, Result} with the parsed frame (or its error) and any
 /// trailing bytes kept.
-sealed typed Value subclass: FrameExtractor
+internal sealed typed Value subclass: FrameExtractor
   field: mode :: Symbol = #headerParsing
   field: header :: Binary = ""
   field: payload :: Binary = <<>>

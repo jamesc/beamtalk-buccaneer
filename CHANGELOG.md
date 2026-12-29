@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The engine behind `Buccaneer` is now `internal`: the HTTP/1.1, HTTP/2 and WebSocket protocol classes with their frames and errors, and helpers such as `Pipeline`, `Compression`, `ExchangeState`, `BuccaneerLogger` and `BuccaneerTelemetry`. So are the methods of `Exchange` that take or answer an `ExchangeState`, a `Compression` or an `HTTP1Socket`, such as `load`, `store:` and `finish`. The compiler refuses all of them in another package (E0401, E0403 for the methods). Still public are `Buccaneer`, `BuccaneerConfig`, `HTTP1Options`, `Exchange`, `BodyPart`, `Headers`, `Status`, `WebSocketOps`, `WebSocketResult` and the errors `AlreadySent`, `HTTPError`, `NotChunked`, `NotOwner`, `NotSentError` and `TransportError`. The next release therefore needs a new series, 0.2.0 (BT-7390).
+- The README describes the telemetry events, which stay the way to watch requests.
+
 ## 0.1.15
 
 Patch release. WebSocket connections take less memory and keep no request headers. No API change; one telemetry event loses a metadata key.

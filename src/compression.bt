@@ -18,7 +18,7 @@ type CompressionMethod = #identity | #deflate | #gzip | #zstd
 /// A context is a Value: `compress:` answers {encoded, nextContext}. The
 /// deflate stream is a `zlib` port owned by the calling process; `close`
 /// releases it.
-sealed typed Value subclass: Compression
+internal sealed typed Value subclass: Compression
   field: method :: CompressionMethod = #identity
   /// Uncompressed bytes seen so far (Bandit's bytes_in).
   field: bytesIn :: Integer = 0

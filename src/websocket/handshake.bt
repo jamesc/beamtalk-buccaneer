@@ -5,7 +5,7 @@
 /// permessage-deflate, and send the 101 Switching Protocols response.
 /// Answers `Result ok:` with {compress, params} (compress nil when no
 /// extension was negotiated), or `Result error:` with the reason.
-typed Object subclass: Handshake
+internal typed Object subclass: Handshake
 
   class sealed run: ex :: Exchange
       config: config :: BuccaneerConfig

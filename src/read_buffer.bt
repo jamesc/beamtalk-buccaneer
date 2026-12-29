@@ -44,7 +44,7 @@
 ///
 /// A `buffer` the user sets in `#transportOptions` is kept as is, and the
 /// buffer stays fixed (`BuccaneerConfig dynamicBuffer`).
-sealed typed Value subclass: ReadBuffer
+internal sealed typed Value subclass: ReadBuffer
   /// The socket's current `buffer` option.
   field: size :: Integer = 512
   /// Moving average of the sizes of the last reads, in bytes.

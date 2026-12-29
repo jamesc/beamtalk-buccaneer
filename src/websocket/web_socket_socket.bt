@@ -5,7 +5,7 @@
 /// connection with a close frame and a write shutdown. Sends never mask
 /// (server to client); errors are answered, never raised, so close
 /// paths can ignore a dead peer.
-typed Object subclass: WebSocketSocket
+internal typed Object subclass: WebSocketSocket
 
   /// Send one outgoing frame. Unknown types signal (a handler bug);
   /// the engine answers 1011, as Bandit's FunctionClauseError does.

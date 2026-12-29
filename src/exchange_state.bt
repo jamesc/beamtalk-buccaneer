@@ -9,7 +9,7 @@ type ExchangeRespState = #unset | #sent | #chunked | #upgraded
 /// process by its Exchange and replaced on every call. The request fields
 /// are fixed by the pipeline when it opens the exchange; the transport is
 /// the latest HTTP1Socket (an HTTP2Stream in Phase 6).
-sealed typed Value subclass: ExchangeState
+internal sealed typed Value subclass: ExchangeState
   field: transport :: HTTP1Socket = HTTP1Socket new
   field: method :: String = "GET"
   field: scheme :: Scheme = #http

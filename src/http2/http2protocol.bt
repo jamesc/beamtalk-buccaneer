@@ -1,7 +1,7 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-type StepResult = Tuple(Binary, List(Integer), Boolean, HTTP2Protocol)
+internal type StepResult = Tuple(Binary, List(Integer), Boolean, HTTP2Protocol)
 
 /// Bandit.HTTP2.Handler as a Value: one per connection, held in the
 /// connection handler's userState. Feeds bytes into the frame loop,
@@ -10,7 +10,7 @@ type StepResult = Tuple(Binary, List(Integer), Boolean, HTTP2Protocol)
 ///
 /// Actions answer {kind, detail, protocol}: #continue and #close carry
 /// no detail, #spawn carries the new stream id.
-sealed typed Value subclass: HTTP2Protocol
+internal sealed typed Value subclass: HTTP2Protocol
   field: config :: BuccaneerConfig
   field: handler :: ExchangeHandlerLike
   field: connData :: Tuple(Boolean, Tuple | Symbol)

@@ -7,7 +7,7 @@
 /// (default #short). Both live in the #http section; anything but
 /// #short, #verbose or false raises, as a typo the user should hear
 /// about (values are checked at each use site).
-typed Object subclass: BuccaneerLogger
+internal typed Object subclass: BuccaneerLogger
 
   /// Reasons a peer socket surfaces once the client has gone away.
   /// :closed is the common case; an abortive close (RST) can also

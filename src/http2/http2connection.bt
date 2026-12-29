@@ -8,7 +8,7 @@
 /// Socket I/O and ReplyTo parking live in the connection actor; every
 /// method here is pure. Pending sends hold ReplyTo tokens:
 /// {streamId, rest, endStream, replyTo, expiresAt}, newest first.
-sealed typed Value subclass: HTTP2Connection
+internal sealed typed Value subclass: HTTP2Connection
   field: localSettings :: HTTP2Settings = (HTTP2Settings default)
   field: remoteSettings :: HTTP2Settings = (HTTP2Settings default)
   field: fragmentFrame :: H2Headers | Nil = nil

@@ -5,7 +5,7 @@
 /// `handleConnection:` sniffs the protocol (InitialHandler) and stores
 /// the protocol handler value (`HTTP1Handler`; HTTP/2 in Phase 6) in
 /// userState; later callbacks delegate to it.
-typed Handler subclass: ConnectionHandler
+internal typed Handler subclass: ConnectionHandler
 
   /// The process-dictionary key of the bytes gathered for the next flush.
   class sealed h2OutKey -> Symbol => #buccaneer_h2_out

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Bandit.HTTP2.FlowControl: window accounting helpers (RFC 9113 §6.9).
-typed Object subclass: FlowControl
+internal typed Object subclass: FlowControl
 
   class sealed maxWindowIncrement -> Integer => 2147483647
 

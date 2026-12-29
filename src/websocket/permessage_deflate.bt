@@ -10,7 +10,7 @@
 /// bytes or `Result error:` with #too_much_inflation, :no_compress or the
 /// zlib failure. The streams never change, so unlike Bandit the context
 /// is not threaded back: no-takeover resets happen inside.
-sealed typed Value subclass: PermessageDeflate
+internal sealed typed Value subclass: PermessageDeflate
   field: serverNoContextTakeover :: Boolean = false
   field: clientNoContextTakeover :: Boolean = false
   field: serverMaxWindowBits :: Integer = 15

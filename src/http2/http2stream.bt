@@ -7,7 +7,7 @@
 /// connection actor (protocol turn); everything here is pure.
 ///
 /// States: #idle, #open, #localClosed, #remoteClosed, #closed.
-sealed typed Value subclass: HTTP2Stream
+internal sealed typed Value subclass: HTTP2Stream
   field: connection :: ConnectionHandler | Nil = nil
   field: streamId :: Integer = 0
   field: state :: Symbol = #idle

@@ -11,7 +11,7 @@
 /// none) and computes that one date itself. Until BT-4086 nothing started
 /// the updater, so every request missed, logged a warning and formatted the
 /// date.
-typed Object subclass: Clock
+internal typed Object subclass: Clock
 
   class tableName -> Symbol => #BuccaneerClock
 

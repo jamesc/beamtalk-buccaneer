@@ -8,7 +8,7 @@
 /// NOTE: methods defined here do not dispatch on signaled instances, so
 /// handlers match `e reason` directly (see `HTTP2Protocol streamCode:`)
 /// instead of calling accessors.
-typed Error subclass: H2StreamError
+internal typed Error subclass: H2StreamError
 
   /// Raise with the code and stream id as the reason.
   class sealed signal: msg :: String code: code :: Integer streamId: sid :: Integer -> Never =>

@@ -15,7 +15,7 @@ type RecvTimeout = Integer | #infinity
 /// the latest one. The request line and headers come from
 /// erlang:decode_packet through the FFI; a nil socket parses from the
 /// buffer only (tests).
-sealed typed Value subclass: HTTP1Socket
+internal sealed typed Value subclass: HTTP1Socket
   field: socket :: Socket | Nil = nil
   field: buffer :: Binary = ""
   /// The `#deadline` of a trailer read, see `readAvailable`.

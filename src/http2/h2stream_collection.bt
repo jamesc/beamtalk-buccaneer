@@ -4,7 +4,7 @@
 /// Bandit.HTTP2.StreamCollection: the live streams of one connection.
 /// Stream ids are odd (client-initiated); an even id is #invalid, an id
 /// past the highest seen is #new, a vanished one is #closed.
-sealed typed Value subclass: H2StreamCollection
+internal sealed typed Value subclass: H2StreamCollection
   field: lastStreamId :: Integer = 0
   field: streamCount :: Integer = 0
   field: idToPid :: Dictionary(Integer, Pid) = #{}

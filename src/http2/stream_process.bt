@@ -18,7 +18,7 @@
 /// is swallowed here the way Bandit's handle_error returns normally:
 /// the 500 already went out through sendOnError, and the connection
 /// resets the stream on the DOWN message.
-typed Object subclass: StreamProcess
+internal typed Object subclass: StreamProcess
 
   /// Spawn a monitored stream process running the pipeline on
   /// transport; answers {pid, monitorRef}. The monitor is the caller's

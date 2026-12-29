@@ -4,7 +4,7 @@
 /// Bandit.HTTP2.Frame: the 9-byte frame header plus per-type bodies.
 /// Deserialize answers `{result, rest}` where result is {#ok, frame},
 /// {#more, buffered} or {#error, code, message}; nil for empty input.
-typed Object subclass: H2Frame
+internal typed Object subclass: H2Frame
 
   class sealed flagSet: flags :: Integer bit: bit :: Integer -> Boolean =>
     (flags bitAnd: (1 bitShift: bit)) =:= 0 ifTrue: [^false]

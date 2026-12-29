@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Bandit.HTTP2.Errors: HTTP/2 error codes (RFC 9113 §7).
-typed Object subclass: HTTP2Errors
+internal typed Object subclass: HTTP2Errors
 
   class sealed noError -> Integer => 0
 

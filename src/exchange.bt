@@ -27,7 +27,7 @@ sealed typed Value subclass: Exchange
   /// erlang:put/2 here trips ClassMethodProcessResource1, since a class
   /// method with no classState: runs in the caller's process (which is
   /// exactly where this state belongs).
-  class open: state :: ExchangeState -> Exchange =>
+  class internal open: state :: ExchangeState -> Exchange =>
     ex := Exchange ref: Reference new owner: Pid current
     ex store: (state
       withReqHeaderEndTime: (state timed ifTrue: [BuccaneerTelemetry monotonicTime] ifFalse: [nil])
@@ -38,7 +38,7 @@ sealed typed Value subclass: Exchange
 
   /// The state, after the owner check. Raises NotOwner from another
   /// process, and an error once the exchange is finished.
-  load -> ExchangeState =>
+  internal load -> ExchangeState =>
     me := Pid current
     me =:= self.owner ifFalse: [
       NotOwner signal: "not_owner: an Exchange can only be used from the process that received the request (owner {self.owner printString}, caller {me printString})"
@@ -48,7 +48,7 @@ sealed typed Value subclass: Exchange
       _ -> Error signal: "exchange_finished: this request is complete"
     ]
 
-  store: st :: ExchangeState -> Exchange =>
+  internal store: st :: ExchangeState -> Exchange =>
     ProcessDictionary at: self key put: st
     self
 
@@ -110,7 +110,7 @@ sealed typed Value subclass: Exchange
   /// failure error: #closed; a malformed body raises HTTPError (a 400).
   /// Send `100 Continue` first if the client asked and nothing was sent
   /// (Bandit's maybe_send_continue): only before the first body read.
-  maybeSendContinueOn: st :: ExchangeState -> ExchangeState =>
+  internal maybeSendContinueOn: st :: ExchangeState -> ExchangeState =>
     st expectContinue
       ifTrue: [
         st status notNil ifTrue: [st withExpectContinue: false] ifFalse: [self sendContinueOn: st]
@@ -119,7 +119,7 @@ sealed typed Value subclass: Exchange
 
   /// Send the `100 Continue` the client waits for. A dead socket drops the
   /// expectation instead of failing the request.
-  sendContinueOn: st :: ExchangeState -> ExchangeState =>
+  internal sendContinueOn: st :: ExchangeState -> ExchangeState =>
     dated := #(Clock dateHeader)
     [
       transport := st transport sendHeaders: 100 headers: dated disposition: #inform
@@ -182,7 +182,7 @@ sealed typed Value subclass: Exchange
 
   /// The queued putRespHeader: headers plus the call's own headers
   /// (Bandit merges conn.resp_headers into every response head).
-  headersWithQueued: st :: ExchangeState extra: hs :: HttpHeaders -> HttpHeaders =>
+  internal headersWithQueued: st :: ExchangeState extra: hs :: HttpHeaders -> HttpHeaders =>
     all := st respHeaders
     hs do: [:h :: Tuple | all := all add: h]
     all
@@ -235,14 +235,14 @@ sealed typed Value subclass: Exchange
     self store: (sent withRespState: #sent)
 
   /// Bandit's compression metrics, for an encoded response.
-  recordCompression: context :: Compression on: st :: ExchangeState -> ExchangeState =>
+  internal recordCompression: context :: Compression on: st :: ExchangeState -> ExchangeState =>
     context method =:= #identity ifTrue: [^st]
     (st withRespCompressionMethod: context methodName)
       withRespUncompressedBodyBytes: context bytesIn
 
   /// Close a chunked response's compression and send its tail (deflate's
   /// final block) ahead of the end of the body.
-  sendTail: st :: ExchangeState -> ExchangeState =>
+  internal sendTail: st :: ExchangeState -> ExchangeState =>
     context := st compression
     context isNil ifTrue: [^st]
     tail := context close
@@ -424,7 +424,7 @@ sealed typed Value subclass: Exchange
 
   /// Per RFC9110§10.1.1, a client that asked for 100 Continue and never
   /// got one may never send the body: close rather than drain it.
-  closeForUnhonoredExpect: hs :: HttpHeaders
+  internal closeForUnhonoredExpect: hs :: HttpHeaders
       status: status :: Integer
       state: st :: ExchangeState -> HttpHeaders =>
     st expectContinue ifFalse: [^hs]
@@ -435,7 +435,7 @@ sealed typed Value subclass: Exchange
 
   /// Bandit's send_headers: a date header unless the caller set one, the
   /// status recorded, and no body for HEAD, 204 or 304.
-  sendHeadersOn: st :: ExchangeState
+  internal sendHeadersOn: st :: ExchangeState
       status: status :: Integer
       headers: hs :: HttpHeaders
       disposition: disposition :: BodyDisposition -> ExchangeState =>
@@ -459,7 +459,7 @@ sealed typed Value subclass: Exchange
 
   /// Bandit's send_data: the body counted even when not sent. `size` is
   /// the byte size of `data`, which the caller already has.
-  sendDataOn: st :: ExchangeState
+  internal sendDataOn: st :: ExchangeState
       data: data :: Object
       size: size :: Integer
       end: endRequest :: Boolean -> ExchangeState =>
@@ -471,11 +471,11 @@ sealed typed Value subclass: Exchange
 
   /// A telemetry stamp: native monotonic time, or nil when nobody traces
   /// the request (its span emits nothing, so nothing reads the stamps).
-  stampOn: st :: ExchangeState -> Integer | Nil =>
+  internal stampOn: st :: ExchangeState -> Integer | Nil =>
     st timed ifTrue: [BuccaneerTelemetry monotonicTime] ifFalse: [nil]
 
   /// Bandit's send_resp_body?.
-  sendsBody: st :: ExchangeState -> Boolean =>
+  internal sendsBody: st :: ExchangeState -> Boolean =>
     st method =:= "HEAD" ifTrue: [^false]
     st status =:= 204 ifTrue: [^false]
     st status =:= 304 ifTrue: [^false]
@@ -486,7 +486,7 @@ sealed typed Value subclass: Exchange
   /// The latest transport. The pipeline answers errors on the request's
   /// original transport (as Bandit's send_on_error does); this is for
   /// handlers and tests inspecting the exchange mid-request.
-  transport -> HTTP1Socket => self load transport
+  internal transport -> HTTP1Socket => self load transport
 
   /// Bandit's commit_response!: raises NotSentError when the handler
   /// sent nothing (the pipeline answers it with a 500). Every response
@@ -535,9 +535,9 @@ sealed typed Value subclass: Exchange
   /// Forget the state, then drain an unread body (ensureCompleted) and
   /// answer the transport for the next keepalive request. The state goes
   /// first so a raising drain cannot leak it into the next request.
-  finish -> HTTP1Socket => self finish: self load
+  internal finish -> HTTP1Socket => self finish: self load
 
   /// finish, given the state the caller just loaded (the pipeline).
-  finish: st :: ExchangeState -> HTTP1Socket =>
+  internal finish: st :: ExchangeState -> HTTP1Socket =>
     ProcessDictionary erase: self key
     st transport ensureCompleted

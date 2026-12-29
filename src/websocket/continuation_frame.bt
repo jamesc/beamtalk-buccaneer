@@ -3,6 +3,6 @@
 
 /// A WebSocket continuation frame (Bandit opcode 0x0). Never compressed:
 /// a compressed continuation is a protocol error (RFC7692§6.1).
-sealed typed Value subclass: ContinuationFrame
+internal sealed typed Value subclass: ContinuationFrame
   field: fin :: Boolean = true
   field: data :: Binary = ""

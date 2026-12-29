@@ -3,7 +3,7 @@
 
 /// Bandit.HTTP2.Settings: the connection settings (RFC 9113 §6.5.2).
 /// Both the defaults and the peer's values thread through as Values.
-sealed typed Value subclass: HTTP2Settings
+internal sealed typed Value subclass: HTTP2Settings
   field: headerTableSize :: Integer = 4096
   field: maxConcurrentStreams :: Integer | Symbol = #infinity
   field: initialWindowSize :: Integer = 65535
